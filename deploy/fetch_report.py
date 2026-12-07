@@ -641,6 +641,8 @@ def part_github(http: Http, since: datetime | None) -> Part:
 
 DS_TITLE = f"DexScreener 最新代币资料 · 按 24h 成交额前 {DS_TOP}"
 DS_URL_RE = re.compile(r"^https://dexscreener\.com/([a-z0-9-]+)/[A-Za-z0-9]+$")
+# 代币图标：项目方在 DexScreener 上传，接口给的是 DexScreener 自家图床地址；只收 https://*.dexscreener.com/…
+DS_ICON_RE = re.compile(r"^https://([a-z0-9-]+\.)*dexscreener\.com/[^\s\"'<>]+$")
 
 
 def pick_pair(token: str, pairs: list[dict]) -> tuple[dict | None, str]:
@@ -658,12 +660,16 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
                       prev: dict | None, failed_chains: list[str]) -> tuple[dict | None, dict]:
     """返回 (dexscreener 字段或 None, 统计)。"""
     seen, toks = set(), []
+    icons: dict[tuple[str, str], str] = {}
     for pr in profiles:
         c, a = pr.get("chainId"), pr.get("tokenAddress")
         if not c or not a or (c, a.lower()) in seen:
             continue
         seen.add((c, a.lower()))
         toks.append((c, a))
+        icon = pr.get("icon")
+        if isinstance(icon, str) and DS_ICON_RE.match(icon):
+            icons[(c, a.lower())] = icon
     stats = {"profiles": len(profiles), "tokens": len(toks), "chains": len({c for c, _ in toks}),
              "no_pair": 0, "no_liq": 0, "below": 0, "bad_url": 0, "no_vol": 0, "eligible": 0}
     rows = []
@@ -697,6 +703,8 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
             "volume_24h_usd": vol,
             "narrative": None,
         }
+        if (c, a.lower()) in icons:
+            row["icon"] = icons[(c, a.lower())]
         if isinstance(p.get("pairCreatedAt"), (int, float)):
             row["pair_created_at"] = sh_str(datetime.fromtimestamp(p["pairCreatedAt"] / 1000, UTC), False)
         rows.append(row)
@@ -756,7 +764,8 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
                    f"按 volume.h24 降序、同额按流动性降序。符合条件 {stats['eligible']} 个"
                    + (f"；未入选：{'；'.join(skipped)}" if skipped else "")
                    + f"。金额为抓取时刻 {fetched_txt}接口返回值。链接为接口返回的交易对页面 url（已核对为 https://dexscreener.com/{{链}}/… 且链一致）。"
-                   "未调用 Defined / Codex，未爬网页。项目资料描述由项目方自行提交，未经核实，故不写叙述。"),
+                   "未调用 Defined / Codex，未爬网页。项目资料描述由项目方自行提交，未经核实，故不写叙述。"
+                   "代币图标为项目方在 DexScreener 上传的图片，页面直接引用接口返回的 DexScreener 图片地址，未下载、未核实。"),
     }
     return ds, stats
 
