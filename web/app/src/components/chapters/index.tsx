@@ -1,17 +1,25 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { CheckStatus, ListedToken, Report } from "@/lib/types";
-import { arrow, changePct, mmdd, moved, num, pct, usd, zhDay, zhWeekday } from "@/lib/format";
+import { changePct, mmdd, moved, num, pct, usd, zhDay } from "@/lib/format";
 import { Ext, Rich } from "@/lib/rich";
-import { Columns, Note, Pill, Table, Term } from "@/components/ui";
+import {
+  Columns,
+  Figure,
+  HorizontalBarChart,
+  Note,
+  Pill,
+  RevenuePlot,
+  SentimentGauge,
+  Term,
+  type BarRow,
+} from "@/components/ui";
 import { dirTone, fngTone, heatTone, toneClass, trenchTone } from "@/lib/tone";
 
-/** 一章 = 全文页里的一个二级标题；一节 = 章下的三级标题。章、节都是左侧整期目录的一项 */
-/** hideTitle：小节标题只给读屏与深链接用，不显示（如「今日要点」下唯一的「要点」） */
+/** 一章 = 文章页里的一个轻标题区块；一节 = 章下的子锚点 */
 export type Section = { id: string; title: string; body: ReactNode; hideTitle?: boolean };
 export type Chapter = {
   id: string;
   title: string;
-  /** 一句话概括，全部由当期数据算出；全文页显示在章标题下（「今日要点」一章除外） */
   desc: string;
   pill?: string;
   lead?: ReactNode;
@@ -20,386 +28,52 @@ export type Chapter = {
 
 const STATUS: Record<CheckStatus, string> = { ok: "成功", partial: "部分", skipped: "跳过", failed: "失败" };
 
-function overview(r: Report): Chapter {
-  const sections: Section[] = [
-    {
-      id: "highlights",
-      title: "要点",
-      hideTitle: true,
-      body: (
-        <ul className="bullets">
-          {r.highlights.map((h, i) => (
-            <li key={i}>
-              <Rich text={h} />
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-  ];
-  if (r.notices?.length)
-    sections.push({
-      id: "notices",
-      title: "修订与提示",
-      body: r.notices.map((n, i) => (
-        <Note key={i} title={n.title} tone={n.tone}>
-          <p>
-            <Rich text={n.text} />
-          </p>
-        </Note>
-      )),
-    });
-  sections.push({
-    id: "coverage",
-    title: "覆盖范围",
-    body: (
-      <>
-        <p>
-          <Rich text={r.coverage} />
-        </p>
-        <p className="meta">
-          出报时间 {r.issued_at}（北京时间）· {zhWeekday(r.date)}
-        </p>
-      </>
-    ),
-  });
-  return {
-    id: "overview",
-    title: "今日要点",
-    desc: `导语与 ${r.highlights.length} 条要点${r.notices?.length ? `，含 ${r.notices.length} 条提示` : ""}`,
-    pill: r.notices?.[0]?.title,
-    // 导语（r.summary）由全文页期首显示，这里不再重复
-    sections,
-  };
-}
-
-function onchain(r: Report): Chapter | null {
-  const { fng, revenue } = r;
-  if (!fng && !revenue) return null;
-  const sections: Section[] = [];
-  const bits: string[] = [];
-  if (fng) {
-    const d = fng.previous ? fng.latest.value - fng.previous.value : null;
-    bits.push(`Fear & Greed ${fng.latest.value}（${fng.latest.class_zh}）`);
-    sections.push({
-      id: "fng",
-      title: "Fear & Greed Index",
-      body: (
-        <>
-          <div className="figures">
-            <div className="figure">
-              <p className="figure-label">{mmdd(fng.latest.date)} 读数</p>
-              <p className="figure-value">
-                <span className={toneClass(fngTone(fng.latest.value))}>{fng.latest.value}</span>
-                <span className="figure-unit">/ 100</span>
-              </p>
-              <p className={`figure-sub ${toneClass(fngTone(fng.latest.value))}`}>{fng.latest.class_zh}</p>
-            </div>
-            {fng.previous && d !== null ? (
-              <div className="figure">
-                <p className="figure-label">较 {mmdd(fng.previous.date)}</p>
-                <p className={`figure-value ${toneClass(dirTone(d))}`}>{moved(d, "点")}</p>
-                <p className="figure-sub">
-                  前值{" "}
-                  <span className={toneClass(fngTone(fng.previous.value))}>
-                    {fng.previous.value}（{fng.previous.class_zh}）
-                  </span>
-                </p>
-              </div>
-            ) : null}
-          </div>
-          <p className="meta">来源：{fng.source}</p>
-        </>
-      ),
-    });
-  }
-  if (revenue) {
-    const ticks = revenue.dates.map(mmdd);
-    for (const p of revenue.protocols) {
-      const latest = p.values[p.values.length - 1];
-      const prev = p.values[p.values.length - 2];
-      bits.push(`${p.name} ${usd(latest)}`);
-      const delta = prev ? changePct(latest, prev) : null;
-      sections.push({
-        id: `rev-${p.name.toLowerCase()}`,
-        title: `${p.name} Daily Revenue`,
-        body: (
-          <>
-            <p>
-              UTC {revenue.dates[revenue.dates.length - 1]} Revenue{" "}
-              <strong className={`term${delta !== null ? ` ${toneClass(dirTone(delta))}` : ""}`}>{usd(latest)}</strong>
-              {delta !== null ? (
-                <>
-                  ，较前一日{" "}
-                  <span className={toneClass(dirTone(delta))}>
-                    {arrow(delta)} {pct(Math.abs(delta))}
-                  </span>
-                </>
-              ) : null}
-              {p.ath ? (
-                <>
-                  ，占历史最高 {usd(p.ath.usd)}（{p.ath.date}）的{" "}
-                  <span className={toneClass(heatTone((latest / p.ath.usd) * 100))}>{pct((latest / p.ath.usd) * 100)}</span>
-                </>
-              ) : null}
-              。
-            </p>
-            <Columns
-              label={`${p.name} Daily Revenue`}
-              format={usd}
-              tone={delta !== null ? dirTone(delta) : undefined}
-              points={revenue.dates.map((d, i) => ({ key: d, tick: ticks[i], value: p.values[i] }))}
-            />
-            {p.url ? (
-              <p className="meta">
-                <Ext href={p.url}>在 DefiLlama 查看 {p.name}</Ext>
-              </p>
-            ) : null}
-          </>
-        ),
-      });
-    }
-    sections.push({
-      id: "rev-notes",
-      title: "Revenue 口径",
-      body: (
-        <>
-          {revenue.caption ? <p>{revenue.caption}</p> : null}
-          {revenue.notes?.length ? (
-            <ul className="bullets">
-              {revenue.notes.map((n, i) => (
-                <li key={i}>
-                  <Rich text={n} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="meta">来源：{revenue.source}</p>
-        </>
-      ),
-    });
-  }
-  return { id: "onchain", title: "Sentiment & Revenue", desc: bits.join(" · "), sections };
-}
-
-function trench(r: Report): Chapter | null {
-  const t = r.tehc;
-  if (!t) return null;
-  const sections: Section[] = [];
-  const bits: string[] = [];
-  if (t.trench) {
-    const tr = t.trench;
-    bits.push(`Trench ${tr.score}（${tr.label_zh ?? tr.label}）`);
-    sections.push({
-      id: "trench",
-      title: "Trench 热度",
-      body: (
-        <>
-          <div className="figures">
-            <div className="figure">
-              <p className="figure-label">{mmdd(tr.date)} 分数</p>
-              <p className="figure-value">
-                <span className={toneClass(trenchTone(tr.score, tr.label))}>{tr.score}</span>
-                <span className="figure-unit">/ 100</span>
-              </p>
-              <p className={`figure-sub ${toneClass(trenchTone(tr.score, tr.label))}`}>
-                {tr.label_zh ?? tr.label}（{tr.label}）
-              </p>
-            </div>
-          </div>
-          {tr.note ? <p><Rich text={tr.note} /></p> : null}
-          {tr.history?.length ? (
-            <Columns
-              label="Trench 分数"
-              format={String}
-              tone={trenchTone(tr.score, tr.label)}
-              points={tr.history.map((h) => ({ key: h.date, tick: mmdd(h.date), value: h.score }))}
-            />
-          ) : null}
-          {tr.components?.length ? (
-            <>
-              <Table
-                caption="Trench Components"
-                rows={tr.components}
-                columns={[
-                  { label: "Component", cell: (c) => termEn(c.name) },
-                  { label: "Value", cell: (c) => (c.usd !== undefined ? usd(c.usd) : c.count !== undefined ? num(c.count) : "--"), num: true },
-                  { label: "Percentile", cell: (c) => <span className={toneClass(heatTone(c.percentile))}>{c.percentile}</span>, num: true },
-                ]}
-              />
-              {tr.components_note ? <p className="meta">{termEn(tr.components_note)}</p> : null}
-            </>
-          ) : null}
-        </>
-      ),
-    });
-  }
-  if (t.launchpads) {
-    const lp = t.launchpads;
-    if (lp.total) bits.push(`Launchpads ${usd(lp.total.volume_usd)}`);
-    sections.push({
-      id: "launchpads",
-      title: "Launchpads",
-      body: (
-        <>
-          {lp.total ? (
-            <p>
-              Total Volume <strong className="term">{usd(lp.total.volume_usd)}</strong> · Launches {num(lp.total.launches)}
-            </p>
-          ) : null}
-          <Table
-            caption="Launchpads"
-            rows={lp.rows}
-            columns={[
-              {
-                label: "Launchpad",
-                cell: (x) => {
-                  const { chain, name } = splitPad(x.name);
-                  return (
-                    <span className="chain-cell" title={chain ? `${chain} / ${name}` : undefined}>
-                      <TokenIcon symbol={name} src={llamaIconUrl(name, PAD_SLUGS)} />
-                      {name}
-                    </span>
-                  );
-                },
-              },
-              { label: "Volume", cell: (x) => usd(x.volume_usd), num: true },
-              { label: "Launches", cell: (x) => num(x.launches), num: true },
-            ]}
-          />
-          {lp.caption ? <p className="meta">{lp.caption}</p> : null}
-        </>
-      ),
-    });
-  }
-  if (t.bots) {
-    const b = t.bots;
-    if (b.total) bits.push(`Bots ${usd(b.total.volume_usd)}`);
-    sections.push({
-      id: "bots",
-      title: "Trading Bots",
-      body: (
-        <>
-          {b.total ? (
-            <p>
-              Total Volume <strong className="term">{usd(b.total.volume_usd)}</strong> · Fees {usd(b.total.fees_usd)}
-            </p>
-          ) : null}
-          <Table
-            caption="Trading Bots"
-            rows={b.rows}
-            columns={[
-              {
-                label: "Bot",
-                cell: (x) => (
-                  <span className="chain-cell">
-                    <TokenIcon symbol={x.name} src={botIconUrl(x.name)} />
-                    {x.name}
-                  </span>
-                ),
-              },
-              { label: "Volume", cell: (x) => usd(x.volume_usd), num: true },
-              { label: "Fees", cell: (x) => usd(x.fees_usd), num: true },
-            ]}
-          />
-          {b.warning ? (
-            <Note title="口径不同" tone="warning">
-              <p>
-                <Rich text={b.warning} />
-              </p>
-            </Note>
-          ) : null}
-          {b.caption ? <p className="meta">{b.caption}</p> : null}
-        </>
-      ),
-    });
-  }
-  if (t.chains) {
-    const rows = t.chains.rows;
-    // 日期与多数不一致的链单独标注
-    const counts = new Map<string, number>();
-    for (const c of rows) if (c.date) counts.set(c.date, (counts.get(c.date) ?? 0) + 1);
-    const major = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    sections.push({
-      id: "chains",
-      title: "Chains",
-      body: (
-        <>
-          <Table
-            caption="Chains"
-            rows={rows}
-            columns={[
-              {
-                label: "Chain",
-                cell: (c) => (
-                  <>
-                    <span className="chain-cell">
-                      <TokenIcon symbol={c.name} src={chainIconUrl(c.name)} />
-                      {c.name}
-                    </span>
-                    {c.date && major && c.date !== major ? (
-                      <>
-                        {" "}
-                        <Pill tone="muted">截至 {mmdd(c.date)}</Pill>
-                      </>
-                    ) : null}
-                  </>
-                ),
-              },
-              { label: "DEX Volume", cell: (c) => usd(c.dex_volume_usd), num: true },
-              { label: "Active Wallets", cell: (c) => num(c.wallets), num: true },
-            ]}
-          />
-          {t.chains.caption ? <p className="meta">{t.chains.caption}</p> : null}
-        </>
-      ),
-    });
-  }
-  if (t.caption || t.source)
-    sections.push({
-      id: "tehc-source",
-      title: "数据状态",
-      body: (
-        <>
-          {t.caption ? <p>{t.caption}</p> : null}
-          {t.source ? <p className="meta">来源：{t.source}</p> : null}
-        </>
-      ),
-    });
-  return { id: "trench", title: "Trench & On-chain", desc: bits.join(" · "), sections };
-}
-
-/** 代币榜列表：Defined（旧期）与 DexScreener（新期）共用 */
-function tokenList(tokens: (ListedToken & { dex?: string; pair_created_at?: string })[]) {
-  return (
-    <ol className="entries">
-      {tokens.map((t, i) => (
-        <li key={t.url} className="entry">
-          <div className="entry-head">
-            <span className="entry-rank">{i + 1}</span>
-            <TokenIcon symbol={t.symbol} src={t.icon} />
-            <Ext href={t.url} className="entry-title">
-              {t.symbol}
-            </Ext>
-            {t.chain ? <span className="entry-chain">{t.chain}</span> : null}
-            {t.status ? <Pill tone={t.status === "新上" ? "accent" : "muted"}>{t.status}</Pill> : null}
-          </div>
-          <p className="entry-meta">
-            Liquidity {usd(t.liquidity_usd)} · 24h Volume {usd(t.volume_24h_usd)}
-            {t.dex ? ` · ${t.dex}` : ""}
-            {t.pair_created_at ? ` · Pair created ${t.pair_created_at}` : ""}
-          </p>
-          <p className="entry-body">{t.narrative ? <Rich text={t.narrative} /> : "暂无可核实的项目资料。"}</p>
-        </li>
-      ))}
-    </ol>
-  );
+/** 过滤「从 $421.29K 修订为 $421.29K」这种四舍五入后数字完全相同的无意义修订提示 */
+export function isMeaningfulNotice(n: { title: string; text: string }): boolean {
+  if (n.title !== "数据修订") return true;
+  const m = n.text.match(/从上一期报道的\s*(\$[\d.,]+[KMB]?)\s*修订为\s*(\$[\d.,]+[KMB]?)/);
+  if (m && m[1] === m[2]) return false;
+  return true;
 }
 
 /**
- * Trench 分项名的英文显示。分项名来自出报脚本（中文），数据里保持中文，
- * 因为脚本按名字与上一期比较「新增分项」；这里只在显示时换成 crypto 术语，旧期同样生效。
+ * 链图标：引用 DexScreener 的链图标（https://dd.dexscreener.com/ds-data/chains/{链}.png）。
  */
+const CHAIN_IDS: Record<string, string> = { hyperevm: "hyperevm" };
+function chainIconUrl(name: string): string | undefined {
+  const key = name.trim().toLowerCase();
+  const id = CHAIN_IDS[key] ?? key;
+  return /^[a-z0-9-]+$/.test(id) ? `https://dd.dexscreener.com/ds-data/chains/${id}.png` : undefined;
+}
+
+const CHAIN_COLORS: Record<string, string> = {
+  solana: "#7c3aed",
+  base: "#2563eb",
+  robinhood: "#16a34a",
+  hyperevm: "#0d9488",
+  arc: "#ea580c",
+  ethereum: "#4f46e5",
+  bsc: "#ca8a04",
+};
+
+/**
+ * 协议 / 机器人 / 发射台图标：引用 DefiLlama 图标（https://icons.llamao.fi/icons/protocols/{slug}?w=48&h=48）。
+ */
+const BOT_SLUGS: Record<string, string> = { "pumpfun app": "pump.fun", terminal: "padre" };
+const PAD_SLUGS: Record<string, string> = { pumpfun: "pump.fun", letsbonk: "letsbonk.fun" };
+function llamaIconUrl(name: string, slugs: Record<string, string> = {}): string | undefined {
+  const key = name.trim().toLowerCase();
+  const slug = slugs[key] ?? key.replace(/\s+/g, "-");
+  return /^[a-z0-9.-]+$/.test(slug) ? `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48` : undefined;
+}
+
+/** TehcScreener 发射台名形如「solana / pumpfun」：拆出链与发射台名 */
+function splitPad(full: string): { chain: string | null; name: string } {
+  const i = full.indexOf(" / ");
+  return i > 0 ? { chain: full.slice(0, i), name: full.slice(i + 3) } : { chain: null, name: full };
+}
+
+/** Trench 分项名英文显示 */
 const TERM_EN: [string, string][] = [
   ["发射台成交额", "Launchpad Volume"],
   ["发射台收入", "Launchpad Revenue"],
@@ -411,185 +85,563 @@ const TERM_EN: [string, string][] = [
 ];
 const termEn = (text: string) => TERM_EN.reduce((t, [zh, en]) => t.replaceAll(zh, en), text);
 
-/**
- * 链图标：引用 DexScreener 的链图标（https://dd.dexscreener.com/ds-data/chains/{链}.png）。
- * TehcScreener 给的是显示名，这里换成 DexScreener 的链 id；没对上或加载失败时由 TokenIcon 显示首字母占位。
- */
-const CHAIN_IDS: Record<string, string> = { hyperevm: "hyperevm" };
-function chainIconUrl(name: string): string | undefined {
-  const key = name.trim().toLowerCase();
-  const id = CHAIN_IDS[key] ?? key;
-  return /^[a-z0-9-]+$/.test(id) ? `https://dd.dexscreener.com/ds-data/chains/${id}.png` : undefined;
-}
-
-/**
- * Trading Bots 表的图标：引用 DefiLlama 的协议图标（https://icons.llamao.fi/icons/protocols/{slug}?w=48&h=48）。
- * TehcScreener 给的是显示名；名字与 DefiLlama slug 不同的在 BOT_SLUGS 里对照（未逐个核实，对不上时显示首字母占位）。
- * fomo、gmgn 与收入章取数用的 DefiLlama slug 一致。
- */
-const BOT_SLUGS: Record<string, string> = { "pumpfun app": "pump.fun", terminal: "padre" };
-/** 发射台同理（未逐个核实）；名字里的链前缀先由 splitPad 去掉 */
-const PAD_SLUGS: Record<string, string> = { pumpfun: "pump.fun", letsbonk: "letsbonk.fun" };
-function llamaIconUrl(name: string, slugs: Record<string, string>): string | undefined {
-  const key = name.trim().toLowerCase();
-  const slug = slugs[key] ?? key.replace(/\s+/g, "-");
-  return /^[a-z0-9.-]+$/.test(slug) ? `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48` : undefined;
-}
-const botIconUrl = (name: string) => llamaIconUrl(name, BOT_SLUGS);
-
-/** TehcScreener 发射台名形如「solana / pumpfun」：拆出链与发射台名，页面只显示发射台名（链放在悬停提示里） */
-function splitPad(full: string): { chain: string | null; name: string } {
-  const i = full.indexOf(" / ");
-  return i > 0 ? { chain: full.slice(0, i), name: full.slice(i + 3) } : { chain: null, name: full };
-}
-
-/**
- * 代币图标：直接引用 DexScreener 图床地址（不带 referrer、懒加载）。
- * 没有图标或加载失败时，显示按代币名首字母生成的占位圆标，不留空白。
- */
-function TokenIcon({ symbol, src }: { symbol: string; src?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (src && !failed)
-    return (
-      <img
-        className="token-icon"
-        src={src}
-        alt=""
-        width={20}
-        height={20}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-      />
-    );
-  const ch = Array.from(symbol.trim())[0]?.toUpperCase() ?? "?";
-  // 同一个代币名每次得到同一种颜色
-  let h = 0;
-  for (const c of symbol) h = (h * 31 + c.codePointAt(0)!) % 360;
-  return (
-    <span className="token-icon token-icon-fallback" style={{ ["--h" as string]: h }} aria-hidden="true">
-      {ch}
-    </span>
+/** ── 第 1 章：市场情绪（Fear & Greed 光谱刻度条） ── */
+function sentiment(r: Report): Chapter | null {
+  const fng = r.fng;
+  if (!fng) return null;
+  const d = fng.previous ? fng.latest.value - fng.previous.value : null;
+  const intro = (
+    <p>
+      今日 {fng.source} 恐惧贪婪指数报{" "}
+      <span className={toneClass(fngTone(fng.latest.value))}>
+        {fng.latest.value}（{fng.latest.class_zh}）
+      </span>
+      {fng.previous && d !== null ? (
+        <>
+          ，较 {mmdd(fng.previous.date)} 的 {fng.previous.value}{" "}
+          <span className={toneClass(dirTone(d))}>{moved(d, "点")}</span>
+        </>
+      ) : null}
+      。
+    </p>
   );
-}
-
-function defined(r: Report): Chapter | null {
-  const d = r.defined;
-  if (!d) return null;
-  const sections: Section[] = [{ id: "tokens", title: "榜单", body: tokenList(d.tokens) }];
-  if (d.changes) sections.push({ id: "changes", title: "与上一榜对比", body: <p><Rich text={d.changes} /></p> });
-  sections.push({
-    id: "defined-method",
-    title: "取榜方法",
-    body: (
-      <>
-        {d.caption ? <p>{d.caption}</p> : null}
-        {d.method ? <p>{d.method}</p> : null}
-        <p className="meta">抓取时间 {d.fetched_at}</p>
-      </>
-    ),
-  });
+  const caption = `${fng.source} 恐惧贪婪指数 · ${mmdd(fng.latest.date)} 读数 ${fng.latest.value} / 100${
+    fng.previous && d !== null ? `（前值 ${fng.previous.value}，${moved(d, "点")}）` : ""
+  }`;
   return {
-    id: "defined",
-    title: "Defined New Pairs",
-    desc: `前 ${d.tokens.length}：${d.tokens.map((t) => t.symbol).join("、")}`,
-    lead: <p>{d.title}</p>,
-    sections,
+    id: "sentiment",
+    title: "市场情绪",
+    desc: `Fear & Greed ${fng.latest.value}（${fng.latest.class_zh}）`,
+    sections: [
+      {
+        id: "fng",
+        title: "恐惧与贪婪指数",
+        hideTitle: true,
+        body: (
+          <>
+            {intro}
+            <Figure caption={caption}>
+              <SentimentGauge value={fng.latest.value} labelZh={fng.latest.class_zh} previous={fng.previous} />
+            </Figure>
+          </>
+        ),
+      },
+    ],
   };
 }
 
-/** DexScreener 官方 API 榜（替代 Defined）。章标题按实际榜义，不叫「新池」 */
-function dexscreener(r: Report): Chapter | null {
-  const d = r.dexscreener;
-  if (!d) return null;
-  const sections: Section[] = [{ id: "tokens", title: "榜单", body: tokenList(d.tokens) }];
-  if (d.changes) sections.push({ id: "changes", title: "与上一榜对比", body: <p><Rich text={d.changes} /></p> });
-  sections.push({
-    id: "dexscreener-method",
-    title: "取榜方法",
-    body: (
-      <>
-        <p>{d.caption}</p>
-        <p>{d.method}</p>
-        <p className="meta">抓取时间 {d.fetched_at}</p>
-      </>
-    ),
+/** ── 第 2 章：协议日收入（FOMO / GMGN 双柱图） ── */
+function revenueChapter(r: Report): Chapter | null {
+  const rev = r.revenue;
+  if (!rev || !rev.protocols.length) return null;
+  const ticks = rev.dates.map(mmdd);
+  const latestDate = rev.dates[rev.dates.length - 1];
+  const firstDate = rev.dates[0];
+
+  const summaryParts = rev.protocols.map((p, idx) => {
+    const latest = p.values[p.values.length - 1];
+    const prev = p.values[p.values.length - 2];
+    const delta = prev ? changePct(latest, prev) : null;
+    const athPct = p.ath ? (latest / p.ath.usd) * 100 : null;
+    return (
+      <span key={p.name}>
+        {idx > 0 ? "；" : ""}
+        {p.name} 收入 <strong className="term">{usd(latest)}</strong>
+        {delta !== null ? (
+          <>
+            ，较前日{" "}
+            <span className={toneClass(dirTone(delta))}>
+              {delta >= 0 ? "上升" : "下降"} {pct(Math.abs(delta))}
+            </span>
+          </>
+        ) : null}
+        {p.ath && athPct !== null ? (
+          <>
+            ，占历史最高（{usd(p.ath.usd)}）的{" "}
+            <span className={toneClass(heatTone(athPct))}>{pct(athPct)}</span>
+          </>
+        ) : null}
+      </span>
+    );
   });
+
+  const meaningfulNotes = (rev.notes ?? []).filter(
+    (n) => !/从上一期报道的\s*(\$[\d.,]+[KMB]?)\s*修订为\s*\1/.test(n),
+  );
+
   return {
-    id: "dexscreener",
-    title: "DexScreener Token Profiles",
-    desc: `前 ${d.tokens.length}：${d.tokens.map((t) => t.symbol).join("、")}`,
-    lead: <p>{d.title}</p>,
-    sections,
+    id: "onchain",
+    title: "协议日收入",
+    desc: rev.protocols.map((p) => `${p.name} ${usd(p.values[p.values.length - 1])}`).join(" · "),
+    sections: [
+      {
+        id: "revenue",
+        title: "协议日收入",
+        hideTitle: true,
+        body: (
+          <>
+            <p>
+              DefiLlama 最新完整日（UTC {mmdd(latestDate)}）显示，{summaryParts}。
+            </p>
+            <Figure
+              caption={`${rev.source} 近 ${rev.dates.length} 日日收入（UTC ${mmdd(firstDate)} 至 ${mmdd(latestDate)}）· 彩色柱为最新完整日`}
+            >
+              <div className="rev-dual">
+                {rev.protocols.map((p) => {
+                  const latest = p.values[p.values.length - 1];
+                  const prev = p.values[p.values.length - 2];
+                  const delta = prev ? changePct(latest, prev) : null;
+                  const tone = delta !== null ? dirTone(delta) : undefined;
+                  return (
+                    <RevenuePlot
+                      key={p.name}
+                      name={p.name}
+                      iconSrc={llamaIconUrl(p.name)}
+                      url={p.url}
+                      latestText={usd(latest)}
+                      deltaText={delta !== null ? `${delta > 0 ? "↑" : delta < 0 ? "↓" : "→"}${Math.abs(delta).toFixed(1)}%` : undefined}
+                      tone={tone}
+                      format={usd}
+                      points={rev.dates.map((d, i) => ({ key: d, tick: ticks[i], value: p.values[i] }))}
+                    />
+                  );
+                })}
+              </div>
+            </Figure>
+            {meaningfulNotes.length ? (
+              <p className="prose-note">
+                {meaningfulNotes.map((n, i) => (
+                  <span key={i}>
+                    {i > 0 ? " " : ""}
+                    <Rich text={n} />
+                  </span>
+                ))}
+              </p>
+            ) : null}
+          </>
+        ),
+      },
+    ],
   };
 }
 
-function community(r: Report): Chapter | null {
+/** ── 第 3 章：Trench 热度与分项 ── */
+function trenchSection(r: Report): Chapter | null {
+  const tr = r.tehc?.trench;
+  if (!tr) return null;
+  const tone = trenchTone(tr.score, tr.label);
+  const hist = tr.history ?? [];
+  const prev = hist.length >= 2 ? hist[hist.length - 2] : undefined;
+  const diff = prev ? tr.score - prev.score : null;
+
+  const comps = [...(tr.components ?? [])].sort((a, b) => b.percentile - a.percentile);
+  const belowHalf = comps.filter((c) => c.percentile < 50).length;
+  const coldest = comps.length ? comps[comps.length - 1] : undefined;
+
+  const compRows: BarRow[] = comps.map((c) => ({
+    key: c.name,
+    label: termEn(c.name),
+    ratio: c.percentile / 100,
+    colorTone: c.percentile <= 10 ? "down" : heatTone(c.percentile),
+    valueText: c.usd !== undefined ? usd(c.usd) : c.count !== undefined ? num(c.count) : "--",
+    subText: `${c.percentile}%`,
+    subTone: c.percentile <= 10 ? "down" : heatTone(c.percentile),
+  }));
+
+  return {
+    id: "trench",
+    title: "Trench 热度与分项",
+    desc: `Trench ${tr.score}（${tr.label_zh ?? tr.label}）`,
+    sections: [
+      {
+        id: "trench",
+        title: "Trench 热度",
+        hideTitle: true,
+        body: (
+          <>
+            <p>
+              TehcScreener Trench 指数（{mmdd(tr.date)}）为{" "}
+              <span className={toneClass(tone)}>
+                {tr.score}（{tr.label_zh ?? tr.label}）
+              </span>
+              {prev && diff !== null ? (
+                <>
+                  ，较 {mmdd(prev.date)} 的 {prev.score}{" "}
+                  <span className={toneClass(dirTone(diff))}>{moved(diff, "分")}</span>
+                </>
+              ) : null}
+              。
+              {comps.length ? (
+                <>
+                  五项构成中，{belowHalf} 项位于历史中位数以下
+                  {coldest ? `，其中 ${termEn(coldest.name)} 处于 ${coldest.percentile}% 分位` : ""}。
+                </>
+              ) : null}
+            </p>
+            <Figure
+              caption={`Trench 近 ${hist.length || 1} 日走势${comps.length ? `与 ${comps.length} 项指标历史分位（竖线为 50% 历史中位数）` : ""}`}
+            >
+              <div className="fig-subhead">
+                <span>近 {hist.length || 1} 日综合分数</span>
+                <span className={toneClass(tone)}>
+                  {tr.score} / 100 · {tr.label_zh ?? tr.label}
+                  {diff !== null ? `（${moved(diff, "分")}）` : ""}
+                </span>
+              </div>
+              {hist.length ? (
+                <Columns
+                  label="Trench 分数"
+                  format={String}
+                  tone={tone}
+                  showAllValues
+                  points={hist.map((h) => ({ key: h.date, tick: mmdd(h.date), value: h.score }))}
+                />
+              ) : null}
+              {compRows.length ? (
+                <>
+                  <hr className="fig-rule" />
+                  <HorizontalBarChart title="分项历史分位（0% – 100%）" rows={compRows} medianLine compact />
+                </>
+              ) : null}
+            </Figure>
+          </>
+        ),
+      },
+    ],
+  };
+}
+
+/** ── 第 4 章：发射台、机器人与公链（全水平条形图 + 真实图标） ── */
+function ecosystemChapter(r: Report): Chapter | null {
+  const t = r.tehc;
+  if (!t || (!t.launchpads && !t.bots && !t.chains)) return null;
+
+  const lp = t.launchpads;
+  const bots = t.bots;
+  const chains = t.chains;
+
+  const lpTop = lp?.rows.slice(0, 5) ?? [];
+  const lpMax = lpTop[0]?.volume_usd || 1;
+  const lpRows: BarRow[] = lpTop.map((row, idx) => {
+    const { chain, name } = splitPad(row.name);
+    return {
+      key: row.name,
+      label: name,
+      title: chain ? `${chain} / ${name}` : name,
+      iconSymbol: name,
+      iconSrc: llamaIconUrl(name, PAD_SLUGS),
+      ratio: row.volume_usd / lpMax,
+      color: idx === 0 ? "var(--bar-lead)" : "var(--bar-muted)",
+      valueText: usd(row.volume_usd),
+      subText: `${num(row.launches)} 发射`,
+    };
+  });
+
+  const botTop = bots?.rows.slice(0, 5) ?? [];
+  const botMax = botTop[0]?.volume_usd || 1;
+  const botRows: BarRow[] = botTop.map((row, idx) => {
+    const low = row.name.toLowerCase();
+    const color =
+      low === "fomo"
+        ? "var(--accent)"
+        : low === "gmgn"
+          ? "var(--ok)"
+          : idx === 0
+            ? "var(--bar-lead)"
+            : idx === 1
+              ? "var(--bar-second)"
+              : "var(--bar-muted)";
+    return {
+      key: row.name,
+      label: row.name,
+      iconSymbol: row.name,
+      iconSrc: llamaIconUrl(row.name, BOT_SLUGS),
+      ratio: row.volume_usd / botMax,
+      color,
+      valueText: usd(row.volume_usd),
+      subText: `${usd(row.fees_usd)} 费`,
+    };
+  });
+
+  const chainList = chains?.rows ?? [];
+  const chainMax = chainList[0]?.dex_volume_usd || 1;
+  const dateCounts = new Map<string, number>();
+  for (const c of chainList) if (c.date) dateCounts.set(c.date, (dateCounts.get(c.date) ?? 0) + 1);
+  const majorChainDate = [...dateCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+
+  const chainRows: BarRow[] = chainList.map((c) => {
+    const key = c.name.trim().toLowerCase();
+    return {
+      key: c.name,
+      label: c.name,
+      iconSymbol: c.name,
+      iconSrc: chainIconUrl(c.name),
+      badge: c.date && majorChainDate && c.date !== majorChainDate ? `截至 ${mmdd(c.date)}` : undefined,
+      ratio: c.dex_volume_usd / chainMax,
+      color: CHAIN_COLORS[key] ?? "var(--bar-muted)",
+      valueText: usd(c.dex_volume_usd),
+      subText: `${num(c.wallets)} 钱包`,
+    };
+  });
+
+  const topPad = lpTop[0];
+  const topPadShare = lp?.total?.volume_usd && topPad ? (topPad.volume_usd / lp.total.volume_usd) * 100 : null;
+  const topChains = chainList.slice(0, 2);
+
+  return {
+    id: "ecosystem",
+    title: "发射台、机器人与公链",
+    desc: [
+      lp?.total ? `Launchpads ${usd(lp.total.volume_usd)}` : null,
+      bots?.total ? `Bots ${usd(bots.total.volume_usd)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    sections: [
+      {
+        id: "eco",
+        title: "发射台、机器人与公链",
+        hideTitle: true,
+        body: (
+          <>
+            <p>
+              {lp?.total ? (
+                <>
+                  发射台 24h 总成交 <strong className="term">{usd(lp.total.volume_usd)}</strong>（
+                  {num(lp.total.launches)} 次新发射）
+                  {topPad && topPadShare !== null
+                    ? `，${splitPad(topPad.name).name} 占 ${topPadShare.toFixed(1)}%`
+                    : ""}
+                  ；
+                </>
+              ) : null}
+              {bots?.total ? (
+                <>
+                  交易机器人总成交 <strong className="term">{usd(bots.total.volume_usd)}</strong>、手续费{" "}
+                  {usd(bots.total.fees_usd)}。
+                </>
+              ) : null}
+              {topChains.length ? (
+                <>
+                  公链 DEX 成交额仍由{" "}
+                  {topChains.map((c, i) => (
+                    <span key={c.name}>
+                      {i > 0 ? " 与 " : ""}
+                      {c.name}（{usd(c.dex_volume_usd)}）
+                    </span>
+                  ))}{" "}
+                  领跑。
+                </>
+              ) : null}
+            </p>
+
+            {lpRows.length || botRows.length ? (
+              <Figure
+                caption={`发射台前 ${lpRows.length} 与交易机器人前 ${botRows.length} 24h 成交额分布${
+                  bots?.warning ? " · 机器人手续费与 DefiLlama 口径不同" : ""
+                }`}
+              >
+                {lpRows.length ? (
+                  <HorizontalBarChart
+                    title={`发射台成交额（Launchpads Top ${lpRows.length}）`}
+                    meta={lp?.total ? `合计 ${usd(lp.total.volume_usd)} · ${num(lp.total.launches)} 新发射` : undefined}
+                    rows={lpRows}
+                  />
+                ) : null}
+                {lpRows.length && botRows.length ? <hr className="fig-rule" /> : null}
+                {botRows.length ? (
+                  <HorizontalBarChart
+                    title={`交易机器人成交额（Trading Bots Top ${botRows.length}）`}
+                    meta={bots?.total ? `合计 ${usd(bots.total.volume_usd)} · ${usd(bots.total.fees_usd)} 手续费` : undefined}
+                    rows={botRows}
+                  />
+                ) : null}
+              </Figure>
+            ) : null}
+
+            {chainRows.length ? (
+              <Figure
+                caption={`主要公链 24h DEX 成交额与活跃钱包数（TehcScreener${
+                  majorChainDate ? ` · 截至 ${mmdd(majorChainDate)}` : ""
+                }）`}
+              >
+                <HorizontalBarChart title="公链 DEX 成交额（Chains）" meta="按 24h 成交额排序" rows={chainRows} />
+              </Figure>
+            ) : null}
+          </>
+        ),
+      },
+    ],
+  };
+}
+
+/** ── 代币榜水平条形图（DexScreener 与旧期 Defined 共用） ── */
+function tokenBoardChapter(
+  id: "dexscreener" | "defined",
+  title: string,
+  board: {
+    title: string;
+    fetched_at: string;
+    caption?: string;
+    changes?: string;
+    tokens: (ListedToken & { dex?: string; pair_created_at?: string })[];
+    method?: string;
+  },
+): Chapter {
+  const maxVol = Math.max(...board.tokens.map((t) => t.volume_24h_usd), 1);
+  const orangeRamp = ["#ff5800", "#fb923c", "#fb923c", "#fdba74", "#fdba74"];
+  const allNew = board.tokens.length > 0 && board.tokens.every((t) => t.status === "新上");
+  const chains = [...new Set(board.tokens.map((t) => t.chain).filter(Boolean))];
+  const dexes = [...new Set(board.tokens.map((t) => t.dex).filter(Boolean))];
+  const top1 = board.tokens[0];
+
+  const rows: BarRow[] = board.tokens.map((t, i) => ({
+    key: t.url,
+    label: `${i + 1}  ${t.symbol}`,
+    href: t.url,
+    title: [t.chain?.toUpperCase(), t.dex, t.pair_created_at ? `创建于 ${t.pair_created_at}` : null]
+      .filter(Boolean)
+      .join(" · "),
+    iconSymbol: t.symbol,
+    iconSrc: t.icon,
+    badge: !allNew && t.status ? t.status : undefined,
+    ratio: t.volume_24h_usd / maxVol,
+    color: orangeRamp[Math.min(i, orangeRamp.length - 1)],
+    valueText: usd(t.volume_24h_usd),
+    subText: `Liq ${usd(t.liquidity_usd)}`,
+  }));
+
+  const narratives = board.tokens.filter((t) => t.narrative);
+
+  return {
+    id,
+    title,
+    desc: `前 ${board.tokens.length}：${board.tokens.map((t) => t.symbol).join("、")}`,
+    sections: [
+      {
+        id: "tokens",
+        title: "榜单",
+        hideTitle: true,
+        body: (
+          <>
+            <p>
+              按 24h 成交额排名前 {board.tokens.length} 的代币
+              {chains.length === 1 ? `全部来自 ${chains[0]}` : chains.length > 1 ? `分布在 ${chains.join("、")}` : ""}
+              {dexes.length === 1 ? `（${dexes[0]}）` : ""}
+              {allNew ? "，均为本期新上榜" : ""}
+              {top1 ? `。榜首 ${top1.symbol} 成交额 ${usd(top1.volume_24h_usd)}，池子流动性 ${usd(top1.liquidity_usd)}` : ""}。
+            </p>
+            <Figure
+              caption={`${board.title}（${board.fetched_at}）· 右列标注池子流动性，非交易建议`}
+            >
+              <HorizontalBarChart
+                title={`24h 成交额前 ${board.tokens.length}${chains.length === 1 ? `（${chains[0]}${dexes.length === 1 ? ` · ${dexes[0]}` : ""}）` : ""}`}
+                meta={allNew ? "均为本期新上榜" : undefined}
+                rows={rows}
+              />
+              {narratives.length ? (
+                <>
+                  <hr className="fig-rule" />
+                  <ul className="narratives">
+                    {narratives.map((t) => (
+                      <Term key={t.url} name={<Ext href={t.url}>{t.symbol}</Ext>}>
+                        <Rich text={t.narrative!} />
+                      </Term>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {board.changes || board.method ? (
+                <details className="chart-table">
+                  <summary>取榜口径与变动说明</summary>
+                  <div className="method-body">
+                    {board.changes ? <p><Rich text={board.changes} /></p> : null}
+                    {board.caption ? <p>{board.caption}</p> : null}
+                    {board.method ? <p>{board.method}</p> : null}
+                  </div>
+                </details>
+              ) : null}
+            </Figure>
+          </>
+        ),
+      },
+    ],
+  };
+}
+
+/** ── 社区与开发（GitHub / Reddit） ── */
+function communityChapter(r: Report): Chapter | null {
   const { reddit, github } = r;
   if (!reddit && !github) return null;
-  const sections: Section[] = [];
-  const bits: string[] = [];
-  if (reddit) {
-    bits.push(`${reddit.subreddit} ${reddit.posts.length} 篇新帖`);
-    sections.push({
-      id: "reddit",
-      title: reddit.subreddit,
-      body: (
-        <>
-          {reddit.summary ? <p>{reddit.summary}</p> : null}
-          {reddit.posts.length ? (
-            <ul className="bullets">
-              {reddit.posts.map((p) => (
-                <li key={p.url}>
-                  <Ext href={p.url}>{p.title}</Ext>
-                  <span className="inline-meta">
-                    {" "}
-                    · {p.author} · 评论 {p.comments ?? "--"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>新帖 RSS 里没有新帖。</p>
-          )}
-          {reddit.note ? <p className="meta">{reddit.note}</p> : null}
-          <p className="meta">
-            {reddit.since ? `自 ${reddit.since} 起 · ` : ""}
-            <Ext href={reddit.url}>打开 {reddit.subreddit}</Ext>
-          </p>
-        </>
-      ),
-    });
-  }
-  if (github) {
-    bits.push(`${github.org} ${github.updated ? "有更新" : "暂无更新"}`);
-    sections.push({
-      id: "github",
-      title: `GitHub · ${github.org}`,
-      body: (
-        <>
-          <p>
-            <Rich text={github.text} />
-          </p>
-          <p className="meta">
-            <Ext href={github.url}>打开 {github.org}</Ext>
-          </p>
-        </>
-      ),
-    });
-  }
-  return { id: "community", title: "社区与开发", desc: bits.join(" · "), sections };
+  return {
+    id: "community",
+    title: "社区与开发",
+    desc: [
+      reddit ? `${reddit.subreddit} ${reddit.posts.length} 篇新帖` : null,
+      github ? `${github.org} ${github.updated ? "有更新" : "暂无更新"}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    sections: [
+      {
+        id: "community-body",
+        title: "社区与开发",
+        hideTitle: true,
+        body: (
+          <>
+            {github ? (
+              <p>
+                开发动态：GitHub <Ext href={github.url}>{github.org}</Ext> <Rich text={github.text} />
+              </p>
+            ) : null}
+            {reddit ? (
+              <>
+                <p>
+                  社区动态：<Ext href={reddit.url}>{reddit.subreddit}</Ext>{" "}
+                  {reddit.summary ?? (reddit.posts.length ? `本窗口有 ${reddit.posts.length} 篇新帖。` : "新帖 RSS 暂无新帖。")}
+                </p>
+                {reddit.posts.length ? (
+                  <ul className="bullets">
+                    {reddit.posts.map((p) => (
+                      <li key={p.url}>
+                        <Ext href={p.url}>{p.title}</Ext>
+                        <span className="inline-meta">
+                          {" "}
+                          · {p.author} · 评论 {p.comments ?? "--"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : null}
+          </>
+        ),
+      },
+    ],
+  };
 }
 
-function xDigest(r: Report): Chapter | null {
+/** ── X 关注摘要（兼容含 x_digest 的历史期次） ── */
+function xDigestChapter(r: Report): Chapter | null {
   const x = r.x_digest;
   if (!x) return null;
   const accounts = x.accounts ?? [];
   const tools = x.tools ?? [];
   const sections: Section[] = [];
-  if (x.mainline) sections.push({ id: "mainline", title: "主线", body: <p><Rich text={x.mainline} /></p> });
-  for (const [i, a] of accounts.entries())
+  if (x.mainline) {
+    sections.push({
+      id: "mainline",
+      title: "主线",
+      hideTitle: true,
+      body: (
+        <p>
+          <Rich text={x.mainline} />
+        </p>
+      ),
+    });
+  }
+  for (const [i, a] of accounts.entries()) {
     sections.push({
       id: `acc-${i + 1}`,
       title: a.name,
@@ -600,10 +652,7 @@ function xDigest(r: Report): Chapter | null {
           </p>
           <ul className="bullets">
             {a.items.map((it, j) => (
-              <Term
-                key={j}
-                name={it.url ? <Ext href={it.url}>{it.title}</Ext> : it.title}
-              >
+              <Term key={j} name={it.url ? <Ext href={it.url}>{it.title}</Ext> : it.title}>
                 <Rich text={it.detail} />
                 {it.links?.length ? (
                   <span className="inline-meta">
@@ -617,8 +666,18 @@ function xDigest(r: Report): Chapter | null {
                     ))}
                   </span>
                 ) : null}
-                {it.truncated ? <> <Pill tone="muted">原文截断</Pill></> : null}
-                {it.unverified ? <> <Pill>未核实</Pill></> : null}
+                {it.truncated ? (
+                  <>
+                    {" "}
+                    <Pill tone="muted">原文截断</Pill>
+                  </>
+                ) : null}
+                {it.unverified ? (
+                  <>
+                    {" "}
+                    <Pill>未核实</Pill>
+                  </>
+                ) : null}
               </Term>
             ))}
           </ul>
@@ -626,7 +685,8 @@ function xDigest(r: Report): Chapter | null {
         </>
       ),
     });
-  if (tools.length)
+  }
+  if (tools.length) {
     sections.push({
       id: "tools",
       title: "工具与项目",
@@ -652,93 +712,86 @@ function xDigest(r: Report): Chapter | null {
         </ul>
       ),
     });
+  }
   return {
     id: "x",
     title: "X 关注摘要",
-    desc: `${accounts.length} 个账号${tools.length ? `、${tools.length} 条工具线索` : ""}，时间线抽样`,
-    lead: x.caption ? <p>{x.caption}</p> : undefined,
+    desc: `${accounts.length} 个账号`,
     sections,
   };
 }
 
-function methods(r: Report): Chapter {
-  const m = r.methods;
-  const counts = m.checklist.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), {});
-  const sections: Section[] = [
-    {
-      id: "checklist",
-      title: "取数清单",
-      body: (
-        <ul className="checklist">
-          {m.checklist.map((c, i) => (
-            <li key={i} className={`check check-${c.status}`}>
-              <span className="check-status">{STATUS[c.status]}</span>
-              <div>
-                <p className="check-text">{c.text}</p>
-                {c.meta ? <p className="check-meta">{c.meta}</p> : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-  ];
-  if (m.properties?.length)
-    sections.push({
-      id: "run",
-      title: "本次运行",
-      body: (
-        <ul className="bullets">
-          {m.properties.map((p, i) => (
-            <Term key={i} name={p.label}>
-              {p.value}
-            </Term>
-          ))}
-        </ul>
-      ),
-    });
-  if (m.sources?.length)
-    sections.push({
-      id: "sources",
-      title: "来源说明",
-      body: (
-        <ul className="bullets">
-          {m.sources.map((s, i) => (
-            <Term key={i} name={s.title}>
-              <Rich text={s.detail} />
-            </Term>
-          ))}
-        </ul>
-      ),
-    });
-  if (m.links?.length)
-    sections.push({
-      id: "links",
-      title: "链接",
-      body: (
-        <ul className="bullets">
-          {m.links.map((l) => (
-            <li key={l.url}>
-              <Ext href={l.url}>{l.title}</Ext>
-              {l.site ? <span className="inline-meta"> · {l.site}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ),
-    });
-  const order: CheckStatus[] = ["ok", "partial", "skipped", "failed"];
-  return {
-    id: "methods",
-    title: "取数与来源",
-    desc: `${m.checklist.length} 项取数：${order.filter((s) => counts[s]).map((s) => `${STATUS[s]} ${counts[s]}`).join("，")}`,
-    sections,
-  };
-}
-
-/** 某一期的章节，按阅读顺序；缺省模块自动跳过 */
+/** 某一期的文章章节（按阅读顺序；缺省模块自动跳过） */
 export function chaptersOf(r: Report): Chapter[] {
-  return [overview(r), onchain(r), trench(r), defined(r), dexscreener(r), community(r), xDigest(r), methods(r)].filter(
-    (c): c is Chapter => c !== null,
+  return [
+    sentiment(r),
+    revenueChapter(r),
+    trenchSection(r),
+    ecosystemChapter(r),
+    r.defined ? tokenBoardChapter("defined", "Defined 新池", r.defined) : null,
+    r.dexscreener ? tokenBoardChapter("dexscreener", "DexScreener 热门代币", r.dexscreener) : null,
+    communityChapter(r),
+    xDigestChapter(r),
+  ].filter((c): c is Chapter => c !== null);
+}
+
+/** 文末 96px 短线脚注与可折叠完整取数清单 */
+export function IssueFootnote({ report }: { report: Report }) {
+  const m = report.methods;
+  const failed = m.checklist.filter((c) => c.status === "failed").map((c) => c.text);
+  const skippedX = m.checklist.some((c) => c.status === "skipped" && /X/.test(c.text));
+  const sources = (m.sources ?? []).map((s) => s.title).filter((s) => s !== "X");
+  const notices = (report.notices ?? []).filter(isMeaningfulNotice).filter((n) => n.title !== "部分数据源失败");
+
+  const summaryBits: string[] = [];
+  if (failed.length) summaryBits.push(`${failed.join("、")}本次拉取失败已省略`);
+  if (skippedX) summaryBits.push("本期不含 X 关注时间线摘要");
+  if (sources.length) summaryBits.push(`数据取自 ${sources.join("、")}`);
+
+  return (
+    <footer className="footnote" id="methods">
+      {notices.length ? (
+        <div className="footnote-notices">
+          {notices.map((n, i) => (
+            <Note key={i} title={n.title} tone={n.tone}>
+              <p>
+                <Rich text={n.text} />
+              </p>
+            </Note>
+          ))}
+        </div>
+      ) : null}
+      <hr className="footnote-rule" />
+      <p className="footnote-text">
+        注：{summaryBits.join("；")}，出报时间 {report.issued_at}（北京时间）。
+      </p>
+      <details className="footnote-details">
+        <summary>取数清单与原始来源</summary>
+        <div className="footnote-panel">
+          <ul className="checklist">
+            {m.checklist.map((c, i) => (
+              <li key={i} className={`check check-${c.status}`}>
+                <span className="check-status">{STATUS[c.status]}</span>
+                <div>
+                  <p className="check-text">{c.text}</p>
+                  {c.meta ? <p className="check-meta">{c.meta}</p> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {m.links?.length ? (
+            <p className="footnote-links">
+              {m.links.map((l, i) => (
+                <span key={l.url}>
+                  {i > 0 ? " · " : ""}
+                  <Ext href={l.url}>{l.title}</Ext>
+                </span>
+              ))}
+            </p>
+          ) : null}
+        </div>
+      </details>
+    </footer>
   );
 }
 
