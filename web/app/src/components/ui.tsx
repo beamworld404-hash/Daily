@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { useTheme } from "@/lib/theme";
 import type { Tone } from "@/lib/tone";
+// 站点 logo（小于 4 KB，构建时由 Vite 内联为 data URI，不产生额外请求）
+import logoUrl from "@/assets/logo.svg";
+export { logoUrl };
 
 /** 描边胶囊标签（对应参考站列表右侧的 NEW） */
 export function Pill({ children, tone = "accent" }: { children: ReactNode; tone?: "accent" | "muted" }) {
@@ -135,7 +138,7 @@ export function ThemeToggle() {
 export function Mark() {
   return (
     <a className="mark" href="#/" aria-label="关注清单日报首页">
-      <span aria-hidden="true">报</span>
+      <img src={logoUrl} alt="" width={32} height={32} />
     </a>
   );
 }
