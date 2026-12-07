@@ -5,32 +5,54 @@ import { reports } from "@/lib/reports";
 import { anchorId, href } from "@/lib/route";
 import { activeAnchor, homeEntries, resolveTarget, tocItems } from "@/lib/toc";
 import { zhDay, zhWeekday } from "@/lib/format";
-import { Rich } from "@/lib/rich";
 import { chaptersOf, issueTitle } from "@/components/chapters";
-import { Mark, Pill, ThemeToggle } from "@/components/ui";
+import { logoUrl, Mark, Pill, ThemeToggle } from "@/components/ui";
 
 /** 「11 月 12 日早报」 */
 const shortTitle = (r: Report) => `${Number(r.date.slice(5, 7))} 月 ${Number(r.date.slice(8, 10))} 日${r.edition}`;
 
-/** 目录行：标题 + 一句说明，右侧可带胶囊标签（参考站的书目列表） */
-function Row({ to, title, desc, pill }: { to: string; title: string; desc: string; pill?: string }) {
+/**
+ * 目录行。两种用法：
+ * - 主页各期：左标题（可带「最新」胶囊），右侧一个当期关键数（meta），一行扫完；
+ * - 其他页：标题 + 一句说明（desc）。
+ */
+function Row({ to, title, desc, meta, pill }: { to: string; title: string; desc?: string; meta?: string; pill?: string }) {
   return (
     <li>
-      <a className="row" href={to}>
+      <a className={meta ? "row row-meta-layout" : "row"} href={to}>
         <span className="row-text">
-          <span className="row-title">{title}</span>
-          <span className="row-desc">{desc}</span>
+          <span className="row-title">
+            {title}
+            {pill && meta ? <Pill>{pill}</Pill> : null}
+          </span>
+          {desc ? <span className="row-desc">{desc}</span> : null}
         </span>
-        {pill ? <Pill>{pill}</Pill> : null}
+        {meta ? <span className="row-meta">{meta}</span> : pill ? <Pill>{pill}</Pill> : null}
       </a>
     </li>
   );
 }
 
-function TopBar() {
+/** 访问者此刻的北京日期，YYYY-MM-DD（日报按北京时间出报） */
+function todayInBeijing(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** 主页每期右侧的关键数：优先恐惧与贪婪，其次 Trench，都没有时只写版次 */
+function keyFigure(r: Report): string {
+  if (r.fng) return `F&G ${r.fng.latest.value} · ${r.fng.latest.class_zh}`;
+  const tr = r.tehc?.trench;
+  if (tr) return `Trench ${tr.score} · ${tr.label_zh ?? tr.label}`;
+  return r.edition;
+}
+
+function TopBar({ mark = true }: { mark?: boolean }) {
   return (
     <header className="topbar">
-      <Mark />
+      {/* 主页的 logo 挪到了问候语上方，这里留空位，深浅色按钮仍靠右 */}
+      {mark ? <Mark /> : <span />}
       <ThemeToggle />
     </header>
   );
@@ -43,12 +65,13 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 /**
  * 一期的全文页：期首大标题与导语，下面依次完整展开全部章节与小节，往下滚即可读完。
- * 左侧固定整期目录（章 + 节），点击在本页内滚动，并高亮当前阅读位置。
+ * 左侧固定整期目录（只列章），点击在本页内滚动，并高亮当前阅读位置。
  * 分章 hash（#/日期/章/节）落在这一页的对应位置。
  */
 export function IssuePage({ report, chapterId, sectionId }: { report: Report; chapterId: string | null; sectionId: string | null }) {
   const chapters = useMemo(() => chaptersOf(report), [report]);
-  const items = useMemo(() => tocItems(chapters, anchorId), [chapters]);
+  // 目录只列各章（大分类），不列小节；高亮也按章，读到某章任一小节时高亮该章
+  const items = useMemo(() => tocItems(chapters, anchorId).filter((t) => t.level === 1), [chapters]);
   const anchors = useMemo(() => items.map((t) => t.id), [items]);
   const [active, setActive] = useState<string | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
@@ -165,7 +188,7 @@ export function IssuePage({ report, chapterId, sectionId }: { report: Report; ch
         </a>
         <nav aria-label={`${shortTitle(report)}目录`} ref={tocNavRef}>
           <ol className="toc-list">
-            {items.map((t) => (
+            {items.map((t, i) => (
               <li key={t.id}>
                 <a
                   className={t.level === 1 ? "toc-chapter" : "toc-section"}
@@ -174,6 +197,9 @@ export function IssuePage({ report, chapterId, sectionId }: { report: Report; ch
                   aria-current={active === t.id ? "location" : undefined}
                   onClick={(e) => onTocClick(e, t.id)}
                 >
+                  <span className="toc-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
                   {t.title}
                 </a>
               </li>
@@ -193,10 +219,8 @@ export function IssuePage({ report, chapterId, sectionId }: { report: Report; ch
           <p className="issue-date">
             {zhDay(report.date)} · {zhWeekday(report.date)}
           </p>
-          <h1 className="display">{shortTitle(report)}</h1>
-          <p className="lead">
-            <Rich text={report.summary} />
-          </p>
+          {/* 大标题与导语不再显示（日期行已说明是哪一期，要点一章已覆盖导语）；标题留给读屏与目录 */}
+          <h1 className="sr-only">{shortTitle(report)}</h1>
         </header>
 
         {chapters.map((c) => (
@@ -204,11 +228,14 @@ export function IssuePage({ report, chapterId, sectionId }: { report: Report; ch
             <h2 className="chapter-title" id={anchorId(c.id)}>
               {c.title}
             </h2>
+            {c.id !== "overview" && c.desc ? <p className="chapter-summary">{c.desc}</p> : null}
             <div className="prose">
               {c.lead}
               {c.sections.map((s) => (
                 <section key={s.id} aria-labelledby={anchorId(c.id, s.id)}>
-                  <h3 id={anchorId(c.id, s.id)}>{s.title}</h3>
+                  <h3 id={anchorId(c.id, s.id)} className={s.hideTitle ? "sr-only" : undefined}>
+                    {s.title}
+                  </h3>
                   {s.body}
                 </section>
               ))}
@@ -254,6 +281,7 @@ export function IssuePage({ report, chapterId, sectionId }: { report: Report; ch
  */
 export function HomePage() {
   const entries = homeEntries(reports);
+  const today = todayInBeijing();
   // 从全文页中段点「← 全部日报」回来时，主页从顶部开始。
   // 必须用花括号、不返回值：新版 Chromium 的 scrollTo 返回 Promise，若被当作 effect
   // 返回值，React 会在主页卸载（点进某期）时把它当清理函数调用而抛错，整页白屏。
@@ -262,19 +290,25 @@ export function HomePage() {
   }, []);
   return (
     <div className="page page-index">
-      <TopBar />
+      <TopBar mark={false} />
       <main className="index" id="main">
-        <h1 className="display">关注清单日报</h1>
-        <p className="lead">
-          {entries.length ? `共 ${entries.length} 期，按日期倒序。点日期打开当期全文；每期的数据在出报时取得，之后不再改动。` : "还没有日报。"}
-        </p>
+        <header className="index-head">
+          <a className="index-logo" href={href.home()} aria-label="关注清单日报首页">
+            <img src={logoUrl} alt="" width={40} height={40} />
+          </a>
+          <h1 className="greeting">Hello, Linke</h1>
+          <p className="index-today">
+            今天是 {zhDay(today)} · {zhWeekday(today)}
+          </p>
+          {entries.length ? null : <p className="index-summary">还没有日报。</p>}
+        </header>
         <ul className="rows" aria-label="各期日报">
           {entries.map((r) => (
             <Row
               key={r.date}
               to={href.issue(r.date)}
-              title={`${zhDay(r.date)} · ${zhWeekday(r.date)}`}
-              desc={`${r.edition} · ${r.summary}`}
+              title={`${shortTitle(r)} · ${zhWeekday(r.date)}`}
+              meta={keyFigure(r)}
               pill={r.latest ? "最新" : undefined}
             />
           ))}

@@ -4,7 +4,7 @@
 
 - 每天一份 JSON 数据文件 → `check.py` 校验 → `npm run build` 构建成静态站 → 浏览器打开。
 - 前端是 React 19 + Vite + TypeScript，不依赖第三方 UI 组件库，数据来自 `content/reports/*.json`。
-- 构建产物是纯静态文件（`app/dist/`），不需要后端，不请求外部 CDN 或字体。
+- 构建产物是纯静态文件（`app/dist/`），不需要后端，不请求外部 CDN 或字体。唯一的例外是图标：DexScreener 榜单的代币图标直接引用接口返回的 `https://*.dexscreener.com/…` 图片地址（校验只放行该域名）；「Chains」表的链图标引用 `https://dd.dexscreener.com/ds-data/chains/{链}.png`（链名转小写作为链 id，个别不同的在 `chapters/index.tsx` 的 `CHAIN_IDS` 里对照）；「Trading Bots」表的图标引用 DefiLlama 的 `https://icons.llamao.fi/icons/protocols/{slug}`（对照表 `BOT_SLUGS`）；「Launchpads」表同样引用 DefiLlama 图标（对照表 `PAD_SLUGS`）。都不带 referrer、懒加载；没有图标或加载失败时显示首字母占位。
 
 ## 目录
 
@@ -133,7 +133,7 @@ cd web/app && npm run typecheck                 # TypeScript 类型检查
 | `revenue` |  | `source`、`caption`、`dates[]`（升序 UTC 日期）、`protocols[]`：`name`、`url`、`values[]`（与 dates 等长，最后一项为最新完整日）、`ath`（`usd`、`date`）、`notes[]`。数据源修订了已报道的数字时，`values` 用修订后的值，并在 `notices` 写明「从 X 修订为 Y」 |
 | `tehc` |  | `source`、`caption`；`trench`：`date`、`score`、`label`、`label_zh`、`note`、`history[]`（`date`、`score`，最后一项 = `trench.date`）、`components[]`（`name`、`usd` 或 `count`、`percentile`）、`components_note`；`launchpads` / `bots`：`caption`、`total`、`rows[]`；`bots.warning`；`chains`：`caption`、`rows[]`（`name`、`dex_volume_usd`、`wallets`、`date`，日期与多数不一致的链自动标注） |
 | `defined` |  | 旧期（≤ 2026-11-12）的 Defined / Codex 新池榜。`title`、`fetched_at`、`caption`、`changes`（与上一榜对比）、`tokens[]`（按名次：`symbol`、`chain`、`url`、`liquidity_usd`、`volume_24h_usd`、`status`（`新上`、`1 → 3` 等）、`narrative`（无可核实资料写 `null`））、`method` |
-| `dexscreener` |  | 2026-11-13 起替代 `defined`。`title`、`fetched_at`、`caption`（必填，写清实际端点与口径）、`changes`（只有上一期也是 DexScreener 榜才做同口径对比）、`tokens[]`（`symbol`、`chain`（必填）、`url`（必须是接口返回的 `https://dexscreener.com/{链}/…`）、`liquidity_usd`、`volume_24h_usd`、可选 `status`、`address`、`dex`、`pair_created_at`（北京时间）、`narrative`（无可核实资料写 `null`））、`method`（必填）。页面章标题「DexScreener 最新资料代币」 |
+| `dexscreener` |  | 2026-11-13 起替代 `defined`。`title`、`fetched_at`、`caption`（必填，写清实际端点与口径）、`changes`（只有上一期也是 DexScreener 榜才做同口径对比）、`tokens[]`（`symbol`、`chain`（必填）、`url`（必须是接口返回的 `https://dexscreener.com/{链}/…`）、`liquidity_usd`、`volume_24h_usd`、可选 `status`、`address`、`dex`、`pair_created_at`（北京时间）、`narrative`（无可核实资料写 `null`））、`method`（必填）。页面章标题「DexScreener Token Profiles」 |
 | `reddit` |  | `subreddit`、`url`、`since`、`summary`、`note`、`posts[]`（`title`、`url`、`author`、`comments`：未取到写 `null`） |
 | `github` |  | `org`、`url`、`updated`（布尔）、`text` |
 | `x_digest` |  | `caption`、`window`、`mainline`；`accounts[]`：`name`、`handle`（不带 @）、`items[]`（`title`、`detail`、`url` 或 `links[]`，可选 `truncated` / `unverified` 标记）、`note`；`tools[]`：`title`、`detail`、`links[]` |

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
  * hash 路由（静态托管在任意子路径都能用）：
  *   #/                        主页：按日期列出各期日报
  *   #/2026-11-12              某一期全文
- *   #/2026-11-12/onchain      同一页全文，滚动到「情绪与收入」一章
+ *   #/2026-11-12/onchain      同一页全文，滚动到「Sentiment & Revenue」一章
  *   #/2026-11-12/onchain/fng  同一页全文，滚动到该章的某一节
  *   #/archive                 旧的「往期」地址，现与主页相同
  *

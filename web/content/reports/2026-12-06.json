@@ -1,0 +1,547 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-06",
+  "edition": "早报",
+  "issued_at": "2026-12-06 08:40",
+  "coverage": "自上次正式早报 2026-12-05 取数开始 2026-12-05 08:40:01（北京时间）至本次取数 2026-12-06 08:40:08（北京时间），并包含上一自然日 2026-12-05。取数自 08:40:01 起，由东京本机脚本自动抓取。",
+  "summary": "DefiLlama 最新完整日为 UTC 12-04：收入 FOMO $421.29K（占历史最高 22.84%），GMGN $89.83K（占历史最高 1.57%）；FOMO 此前报道的读数已被数据源修订。TehcScreener Trench 12-04 为 31（冷），较 12-03 的 37 下降 6 分。恐惧贪婪指数 8（极度恐惧），较 12-05 的 9 下降 1 点。",
+  "highlights": [
+    "DefiLlama 最新完整日 UTC 2026-12-04：FOMO $421.29K（占历史最高 22.84%）；GMGN $89.83K（占历史最高 1.57%）。修订：FOMO 的 UTC 12-03 读数已由 DefiLlama 从上一期报道的 $775.83K 修订为 $775.74K。",
+    "TehcScreener Trench 2026-12-04 为 31（冷），较 12-03 的 37 下降 6 分。",
+    "恐惧贪婪指数 8（极度恐惧），较 12-05 的 9 下降 1 点。",
+    "DexScreener 最新代币资料按 24h 成交额前 5：EET、D33P、AEGIS、AI、$FINE。",
+    "rarefriends 公开仓库与 PR 暂无新更新。",
+    "本期没有 X 摘要：出报改由本机脚本完成，本机没有关注时间线的 X 连接器。"
+  ],
+  "notices": [
+    {
+      "tone": "warning",
+      "title": "数据修订",
+      "text": "FOMO 的 UTC 12-03 读数已由 DefiLlama 从上一期报道的 $775.83K 修订为 $775.74K。下方收入图表使用修订后的值。"
+    },
+    {
+      "tone": "warning",
+      "title": "部分数据源失败",
+      "text": "以下数据源本次取数失败，对应章节已省略，未用旧数字代替：r/Monad 新帖 RSS。"
+    }
+  ],
+  "fng": {
+    "source": "Alternative.me",
+    "latest": {
+      "date": "2026-12-06",
+      "value": 8,
+      "class_en": "Extreme Fear",
+      "class_zh": "极度恐惧"
+    },
+    "previous": {
+      "date": "2026-12-05",
+      "value": 9,
+      "class_en": "Extreme Fear",
+      "class_zh": "极度恐惧"
+    }
+  },
+  "revenue": {
+    "source": "DefiLlama dailyRevenue",
+    "caption": "最新完整日 UTC 2026-12-04。UTC 12-05 尚未出现在数据中。不是实时行情。",
+    "dates": [
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04"
+    ],
+    "protocols": [
+      {
+        "name": "FOMO",
+        "url": "https://defillama.com/protocol/fomo",
+        "values": [
+          344760,
+          205211,
+          286238,
+          202630,
+          223040,
+          173599,
+          194242,
+          134566,
+          223303,
+          255422,
+          303979.05,
+          291128,
+          775742,
+          421285.01
+        ],
+        "ath": {
+          "usd": 1844534,
+          "date": "2026-09-04"
+        }
+      },
+      {
+        "name": "GMGN",
+        "url": "https://defillama.com/protocol/gmgn",
+        "values": [
+          96274,
+          141291,
+          172428,
+          130624,
+          140209,
+          163279,
+          196541,
+          143468,
+          179286,
+          204801,
+          190437,
+          192646,
+          157923,
+          89827
+        ],
+        "ath": {
+          "usd": 5737132,
+          "date": "2025-10-08"
+        }
+      }
+    ],
+    "notes": [
+      "FOMO 的 UTC 12-03 读数已由 DefiLlama 从上一期报道的 $775.83K 修订为 $775.74K。图表使用修订后的值。"
+    ]
+  },
+  "tehc": {
+    "source": "tehcscreener.com，底层 Allium",
+    "trench": {
+      "date": "2026-12-04",
+      "score": 31,
+      "label": "cold",
+      "label_zh": "冷",
+      "note": "较 12-03 的 37 下降 6 分。",
+      "history": [
+        {
+          "date": "2026-11-30",
+          "score": 28
+        },
+        {
+          "date": "2026-12-01",
+          "score": 39
+        },
+        {
+          "date": "2026-12-02",
+          "score": 38
+        },
+        {
+          "date": "2026-12-03",
+          "score": 37
+        },
+        {
+          "date": "2026-12-04",
+          "score": 31
+        }
+      ],
+      "components": [
+        {
+          "name": "发射台成交额",
+          "usd": 1003275626.0648396,
+          "percentile": 35
+        },
+        {
+          "name": "新发射",
+          "count": 67805,
+          "percentile": 56
+        },
+        {
+          "name": "发射台收入",
+          "usd": 836934.237232036,
+          "percentile": 14
+        },
+        {
+          "name": "机器人成交额",
+          "usd": 107670822.9984888,
+          "percentile": 13
+        },
+        {
+          "name": "机器人手续费",
+          "usd": 729251.264719213,
+          "percentile": 4
+        }
+      ],
+      "components_note": "接口 method.weights：发射台成交额 20%、新发射 10%、发射台收入 15%、机器人成交额 30%、机器人手续费 25%。分项合计与发射台、机器人接口汇总不必相同，分别按各自接口列示。"
+    },
+    "launchpads": {
+      "caption": "window=1d，截至 2026-12-04。",
+      "total": {
+        "volume_usd": 286374891.7148882,
+        "launches": 53572
+      },
+      "rows": [
+        {
+          "name": "solana / pumpfun",
+          "volume_usd": 238844570.70443404,
+          "launches": 43942
+        },
+        {
+          "name": "solana / stonk",
+          "volume_usd": 18755708.322719574,
+          "launches": 584
+        },
+        {
+          "name": "robinhood / ponsfamily",
+          "volume_usd": 13287069.436488992,
+          "launches": 310
+        },
+        {
+          "name": "elysium / Montra",
+          "volume_usd": 9125722.87092619,
+          "launches": 8537
+        },
+        {
+          "name": "solana / letsbonk",
+          "volume_usd": 3690129.5407332145,
+          "launches": 73
+        },
+        {
+          "name": "robinhood / long",
+          "volume_usd": 2294482.9975559735,
+          "launches": 83
+        },
+        {
+          "name": "arc / argus",
+          "volume_usd": 186324.52365991764,
+          "launches": 2
+        },
+        {
+          "name": "base / The Stonks Exchange",
+          "volume_usd": 137996.8402375357,
+          "launches": 1
+        },
+        {
+          "name": "robinhood / flap",
+          "volume_usd": 28764.118940218974,
+          "launches": 40
+        },
+        {
+          "name": "solana / Rise",
+          "volume_usd": 24122.359192588352,
+          "launches": 0
+        }
+      ]
+    },
+    "bots": {
+      "caption": "window=1d，截至 2026-12-04；按成交额列前 10，合计含全部 10 个。",
+      "total": {
+        "volume_usd": 107195987.92,
+        "fees_usd": 726373.03
+      },
+      "rows": [
+        {
+          "name": "Axiom",
+          "volume_usd": 30255574.59,
+          "fees_usd": 264258.07
+        },
+        {
+          "name": "pumpfun app",
+          "volume_usd": 26541501.15,
+          "fees_usd": 76140.27
+        },
+        {
+          "name": "fomo",
+          "volume_usd": 25937870.33,
+          "fees_usd": 123598.33
+        },
+        {
+          "name": "GMGN",
+          "volume_usd": 13440574.3,
+          "fees_usd": 141960.33
+        },
+        {
+          "name": "Terminal",
+          "volume_usd": 7322410.9,
+          "fees_usd": 87560.31
+        },
+        {
+          "name": "Basedbot",
+          "volume_usd": 1837338.45,
+          "fees_usd": 12128.17
+        },
+        {
+          "name": "Trojan",
+          "volume_usd": 944487.24,
+          "fees_usd": 10182.51
+        },
+        {
+          "name": "Maestro",
+          "volume_usd": 357455.34,
+          "fees_usd": 3768.81
+        },
+        {
+          "name": "Bonkbot",
+          "volume_usd": 294260.89,
+          "fees_usd": 4082.53
+        },
+        {
+          "name": "Photon",
+          "volume_usd": 264514.73,
+          "fees_usd": 2693.7
+        }
+      ],
+      "warning": "TehcScreener 中 GMGN 手续费 $141.96K、fomo 手续费 $123.60K（截至 2026-12-04），与 DefiLlama dailyRevenue（FOMO $421.29K、GMGN $89.83K，均为 UTC 12-04）口径不同，不可直接对照或替换。"
+    },
+    "chains": {
+      "caption": "TehcScreener /chains。各链 latest 均截至 2026-12-04。",
+      "rows": [
+        {
+          "name": "Solana",
+          "dex_volume_usd": 4593140451.177509,
+          "wallets": 821341,
+          "date": "2026-12-04"
+        },
+        {
+          "name": "Base",
+          "dex_volume_usd": 2722797039.7021117,
+          "wallets": 76239,
+          "date": "2026-12-04"
+        },
+        {
+          "name": "Robinhood",
+          "dex_volume_usd": 688941893.4256989,
+          "wallets": 48725,
+          "date": "2026-12-04"
+        },
+        {
+          "name": "HyperEVM",
+          "dex_volume_usd": 264723844.29050875,
+          "wallets": 3554,
+          "date": "2026-12-04"
+        },
+        {
+          "name": "Arc",
+          "dex_volume_usd": 78480272.76083748,
+          "wallets": 2133,
+          "date": "2026-12-04"
+        },
+        {
+          "name": "Elysium",
+          "dex_volume_usd": 64987248.044209525,
+          "wallets": 34856,
+          "date": "2026-12-04"
+        }
+      ]
+    },
+    "caption": "status.synced_at 为 2026-12-05 04:55:31 UTC（2026-12-05 12:55:31 北京时间）。Trench 数据日 2026-12-04。发射台 through 2026-12-04。机器人 through 2026-12-04。"
+  },
+  "dexscreener": {
+    "title": "DexScreener 最新代币资料 · 按 24h 成交额前 5",
+    "fetched_at": "2026-12-06 08:40:08（北京时间）",
+    "caption": "取自 DexScreener 官方 API：GET /token-profiles/latest/v1 返回的最新代币资料（token profiles）列表，按资料时间给出，不是「新池」榜，也不按热度排序；再用 GET /tokens/v1/{chainId}/{地址} 取交易对数据，按 24h 成交额排序取前 5。与旧 Defined / Codex「≤24h 新池 · trendingScore4」榜口径不同，不能与之直接比较。上榜不代表项目质量或安全，非交易建议。",
+    "changes": "与上一期（2026-12-05，抓取于 2026-12-05 08:40:09（北京时间））同口径榜相比：新上 EET、D33P、AEGIS、AI、$FINE；掉出 Jeff、机遇、HMT、MQIM、TFEX。",
+    "tokens": [
+      {
+        "symbol": "EET",
+        "chain": "solana",
+        "url": "https://dexscreener.com/solana/4ugzb7uyduytwhgrxvzfelrzebgmjntsvws3xeqacvqa",
+        "address": "7KJsCRb37c3KagUw9tvRydXcKTXKpkQvPYgZEG51pump",
+        "dex": "pumpswap",
+        "liquidity_usd": 15623.15,
+        "volume_24h_usd": 1254983.54,
+        "narrative": null,
+        "pair_created_at": "2026-12-06 05:35",
+        "status": "新上"
+      },
+      {
+        "symbol": "D33P",
+        "chain": "solana",
+        "url": "https://dexscreener.com/solana/dgtf9gadspa4pwwyn29fqrcahrddlfxnubjorses4mvs",
+        "address": "9muSfA64CXcLEo5bNxKMNRqek13VGbzXr5WNMmNDpump",
+        "dex": "pumpswap",
+        "liquidity_usd": 1230.79,
+        "volume_24h_usd": 686873.64,
+        "narrative": null,
+        "pair_created_at": "2026-12-06 06:53",
+        "status": "新上"
+      },
+      {
+        "symbol": "AEGIS",
+        "chain": "elysium",
+        "url": "https://dexscreener.com/elysium/0x4529bc24e0797265418e0635a031296c22a7e1f38d43409c1b63d15ef04a0411",
+        "address": "0x0b2b4F680f75A9893a0B0796fE43073B5A1eA377",
+        "dex": "uniswap",
+        "liquidity_usd": 49733.34,
+        "volume_24h_usd": 499671.09,
+        "narrative": null,
+        "pair_created_at": "2026-12-06 06:37",
+        "status": "新上"
+      },
+      {
+        "symbol": "AI",
+        "chain": "elysium",
+        "url": "https://dexscreener.com/elysium/0x0077df8780d78ad04f3569151e55b8618320a35f",
+        "address": "0x31e1BDC822193D2e32946c58A90fB405fAFC2Bf9",
+        "dex": "uniswap",
+        "liquidity_usd": 30359.34,
+        "volume_24h_usd": 353459.08,
+        "narrative": null,
+        "pair_created_at": "2026-12-06 06:37",
+        "status": "新上"
+      },
+      {
+        "symbol": "$FINE",
+        "chain": "bsc",
+        "url": "https://dexscreener.com/bsc/0xaa751dee7f8e43d5ee629cb21bd534702a0d46c2",
+        "address": "0xbf80D8Fd5C6a9e5E11F558417D4F986399597777",
+        "dex": "pancakeswap",
+        "liquidity_usd": 19339.03,
+        "volume_24h_usd": 255557.49,
+        "narrative": null,
+        "pair_created_at": "2026-12-06 06:32",
+        "status": "新上"
+      }
+    ],
+    "method": "本次资料列表共 30 条，去重后 30 个代币，分布在 3 条链；按链分批（每批 ≤30 个地址）请求 /tokens/v1。每个代币只取它作为 baseToken 的交易对中 liquidity.usd 最高的一个；要求流动性 ≥$1.00K、volume.h24 ≥$1.00K，按 volume.h24 降序、同额按流动性降序。符合条件 21 个；未入选：接口未给流动性（如仍在联合曲线上） 9 个。金额为抓取时刻 2026-12-06 08:40:08（北京时间）接口返回值。链接为接口返回的交易对页面 url（已核对为 https://dexscreener.com/{链}/… 且链一致）。未调用 Defined / Codex，未爬网页。项目资料描述由项目方自行提交，未经核实，故不写叙述。"
+  },
+  "github": {
+    "org": "rarefriends",
+    "url": "https://github.com/rarefriends",
+    "updated": false,
+    "text": "自 2026-12-05 08:40（北京时间）起公开仓库与 PR 暂无新更新。仅公开仓库。"
+  },
+  "methods": {
+    "properties": [
+      {
+        "label": "本次取数",
+        "value": "2026-12-06 08:40:01–08:40:08（北京时间）；东京本机 deploy/fetch-report.sh 自动出报"
+      },
+      {
+        "label": "新请求",
+        "value": "公开 HTTP 请求 16 次，15 次 200；非 200：reddit HTTP 404（429 / 5xx / 网络错误会重试，结果见下方各项）。未使用任何密钥；未请求评论 RSS；未读取 X。"
+      },
+      {
+        "label": "原始响应",
+        "value": "本机仓库外 run-20261206-084001（logs/runs 下）"
+      }
+    ],
+    "checklist": [
+      {
+        "text": "r/Monad 新帖 RSS",
+        "status": "failed",
+        "meta": "失败：https://www.reddit.com/r/Monad/new/.rss 失败（HTTP 404）；新请求 1 次（404）"
+      },
+      {
+        "text": "r/Monad 评论 RSS",
+        "status": "skipped",
+        "meta": "本次未请求，避免为补评论数增加抓取；评论数记为 --"
+      },
+      {
+        "text": "rarefriends 仓库与 PR",
+        "status": "ok",
+        "meta": "新请求 3 次（200 ×3）；本窗口无推送、新仓库或 PR 变动"
+      },
+      {
+        "text": "GMGN / FOMO dailyRevenue",
+        "status": "ok",
+        "meta": "新请求 2 次（200 ×2）；最新完整日 UTC 2026-12-04；FOMO 有历史读数被数据源修订"
+      },
+      {
+        "text": "TehcScreener",
+        "status": "ok",
+        "meta": "新请求 5 次（200 ×5）；status.synced_at 为 2026-12-05 04:55:31 UTC（2026-12-05 12:55:31 北京时间）。Trench 数据日 2026-12-04。发射台 through 2026-12-04。机器人 through 2026-12-04"
+      },
+      {
+        "text": "恐惧贪婪指数",
+        "status": "ok",
+        "meta": "新请求 1 次（200）；数据日 UTC 2026-12-06"
+      },
+      {
+        "text": "DexScreener 最新代币资料",
+        "status": "ok",
+        "meta": "新请求 4 次（200 ×4）；资料 30 条，符合条件 21 个，取前 5"
+      },
+      {
+        "text": "关注账号 X 摘要",
+        "status": "skipped",
+        "meta": "本机没有 beam 的 X 关注时间线连接器，本期未抓取，不写 X 摘要"
+      }
+    ],
+    "sources": [
+      {
+        "title": "Reddit",
+        "detail": "只用官方新帖 Atom RSS（/r/Monad/new/.rss），按条目更新时间筛选。不取评论 RSS，评论数写 --。无新帖只指新帖 RSS 为空，不等于无讨论。本次取数失败，本期省略。"
+      },
+      {
+        "title": "GitHub",
+        "detail": "未登录公开 REST：先拉组织仓库再按库拉 PR（state=all，按更新时间倒序），未使用 search，未克隆仓库。仅可见公开仓库。"
+      },
+      {
+        "title": "DefiLlama",
+        "detail": "新请求 summary/fees/gmgn 与 summary/fees/fomo（dataType=dailyRevenue）。只取已公布的完整 UTC 日，最新为 2026-12-04。FOMO 的 UTC 12-03 读数已由 DefiLlama 从上一期报道的 $775.83K 修订为 $775.74K。不是实时行情。"
+      },
+      {
+        "title": "TehcScreener",
+        "detail": "仅官方 /api/v1：status、trench、launchpads（window=1d）、bots（window=1d）、chains。未调未文档化接口，未请求 RWA。"
+      },
+      {
+        "title": "Alternative.me",
+        "detail": "官方 https://api.alternative.me/fng/?limit=2。数据日 UTC 2026-12-06，上一日为 12-05。"
+      },
+      {
+        "title": "DexScreener",
+        "detail": "官方 HTTP API（docs.dexscreener.com/api/reference）：GET /token-profiles/latest/v1（限 60 次/分）取最新代币资料，GET /tokens/v1/{chainId}/{tokenAddresses}（限 300 次/分，每次 ≤30 个地址）取交易对。无需密钥。不再调用 Defined / Codex。"
+      },
+      {
+        "title": "X",
+        "detail": "本期未读取 X。出报改由东京本机脚本自动完成，本机没有 beam 的 X 连接器；不抓网页、不补写摘要。"
+      }
+    ],
+    "links": [
+      {
+        "title": "r/Monad",
+        "site": "Reddit",
+        "url": "https://www.reddit.com/r/Monad/"
+      },
+      {
+        "title": "rarefriends",
+        "site": "GitHub",
+        "url": "https://github.com/rarefriends"
+      },
+      {
+        "title": "FOMO",
+        "site": "DefiLlama",
+        "url": "https://defillama.com/protocol/fomo"
+      },
+      {
+        "title": "GMGN",
+        "site": "DefiLlama",
+        "url": "https://defillama.com/protocol/gmgn"
+      },
+      {
+        "title": "TehcScreener",
+        "site": "tehcscreener.com",
+        "url": "https://tehcscreener.com/"
+      },
+      {
+        "title": "TehcScreener API 文档",
+        "site": "tehcscreener.com",
+        "url": "https://tehcscreener.com/api"
+      },
+      {
+        "title": "Fear & Greed Index",
+        "site": "Alternative.me",
+        "url": "https://alternative.me/crypto/fear-and-greed-index/"
+      },
+      {
+        "title": "DexScreener API 文档",
+        "site": "docs.dexscreener.com",
+        "url": "https://docs.dexscreener.com/api/reference"
+      },
+      {
+        "title": "DexScreener",
+        "site": "dexscreener.com",
+        "url": "https://dexscreener.com/"
+      }
+    ]
+  }
+}

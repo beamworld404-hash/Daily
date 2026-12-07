@@ -11,6 +11,8 @@ from typing import Any
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 URL_RE = re.compile(r"^https?://\S+$")
 DEXSCREENER_URL_RE = re.compile(r"^https://dexscreener\.com/[a-z0-9-]+/\S+$")
+# 代币图标只允许 DexScreener 自家图床（页面会直接加载它，不能是任意外站）
+DEXSCREENER_ICON_RE = re.compile(r"^https://([a-z0-9-]+\.)*dexscreener\.com/[^\s\"'<>]+$")
 SCHEMA_VERSION = 1
 CHECK_STATUSES = {"ok", "partial", "skipped", "failed"}
 NOTICE_TONES = {"info", "warning", "danger"}
@@ -221,6 +223,9 @@ def validate_report(data: Any, filename_date: str | None = None) -> list[str]:
             v.get(t, "narrative", pt, str, required=False)
             v.get(t, "status", pt, str, required=False)
             v.get(t, "address", pt, str, required=False)
+            icon = v.get(t, "icon", pt, str, required=False)
+            if icon is not None and not DEXSCREENER_ICON_RE.match(icon):
+                v.err(f"{pt}.icon", f"图标只允许 https://*.dexscreener.com/… 地址，实际为 {icon!r}")
             v.get(t, "dex", pt, str, required=False)
             v.get(t, "pair_created_at", pt, str, required=False)
 

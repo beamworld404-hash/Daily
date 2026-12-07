@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { CheckStatus, ListedToken, Report } from "@/lib/types";
 import { arrow, changePct, mmdd, moved, num, pct, usd, zhDay, zhWeekday } from "@/lib/format";
 import { Ext, Rich } from "@/lib/rich";
@@ -6,11 +6,12 @@ import { Columns, Note, Pill, Table, Term } from "@/components/ui";
 import { dirTone, fngTone, heatTone, toneClass, trenchTone } from "@/lib/tone";
 
 /** 一章 = 全文页里的一个二级标题；一节 = 章下的三级标题。章、节都是左侧整期目录的一项 */
-export type Section = { id: string; title: string; body: ReactNode };
+/** hideTitle：小节标题只给读屏与深链接用，不显示（如「今日要点」下唯一的「要点」） */
+export type Section = { id: string; title: string; body: ReactNode; hideTitle?: boolean };
 export type Chapter = {
   id: string;
   title: string;
-  /** 一句话概括，全部由当期数据算出（全文页不显示，保留给日后列表 / 摘要用） */
+  /** 一句话概括，全部由当期数据算出；全文页显示在章标题下（「今日要点」一章除外） */
   desc: string;
   pill?: string;
   lead?: ReactNode;
@@ -24,6 +25,7 @@ function overview(r: Report): Chapter {
     {
       id: "highlights",
       title: "要点",
+      hideTitle: true,
       body: (
         <ul className="bullets">
           {r.highlights.map((h, i) => (
@@ -78,10 +80,10 @@ function onchain(r: Report): Chapter | null {
   const bits: string[] = [];
   if (fng) {
     const d = fng.previous ? fng.latest.value - fng.previous.value : null;
-    bits.push(`恐惧与贪婪 ${fng.latest.value}（${fng.latest.class_zh}）`);
+    bits.push(`Fear & Greed ${fng.latest.value}（${fng.latest.class_zh}）`);
     sections.push({
       id: "fng",
-      title: "恐惧与贪婪指数",
+      title: "Fear & Greed Index",
       body: (
         <>
           <div className="figures">
@@ -120,11 +122,11 @@ function onchain(r: Report): Chapter | null {
       const delta = prev ? changePct(latest, prev) : null;
       sections.push({
         id: `rev-${p.name.toLowerCase()}`,
-        title: `${p.name} 日收入`,
+        title: `${p.name} Daily Revenue`,
         body: (
           <>
             <p>
-              UTC {revenue.dates[revenue.dates.length - 1]} 收入{" "}
+              UTC {revenue.dates[revenue.dates.length - 1]} Revenue{" "}
               <strong className={`term${delta !== null ? ` ${toneClass(dirTone(delta))}` : ""}`}>{usd(latest)}</strong>
               {delta !== null ? (
                 <>
@@ -143,7 +145,7 @@ function onchain(r: Report): Chapter | null {
               。
             </p>
             <Columns
-              label={`${p.name} 日收入`}
+              label={`${p.name} Daily Revenue`}
               format={usd}
               tone={delta !== null ? dirTone(delta) : undefined}
               points={revenue.dates.map((d, i) => ({ key: d, tick: ticks[i], value: p.values[i] }))}
@@ -159,7 +161,7 @@ function onchain(r: Report): Chapter | null {
     }
     sections.push({
       id: "rev-notes",
-      title: "收入口径",
+      title: "Revenue 口径",
       body: (
         <>
           {revenue.caption ? <p>{revenue.caption}</p> : null}
@@ -177,7 +179,7 @@ function onchain(r: Report): Chapter | null {
       ),
     });
   }
-  return { id: "onchain", title: "情绪与收入", desc: bits.join(" · "), sections };
+  return { id: "onchain", title: "Sentiment & Revenue", desc: bits.join(" · "), sections };
 }
 
 function trench(r: Report): Chapter | null {
@@ -217,15 +219,15 @@ function trench(r: Report): Chapter | null {
           {tr.components?.length ? (
             <>
               <Table
-                caption="Trench 分项"
+                caption="Trench Components"
                 rows={tr.components}
                 columns={[
-                  { label: "分项", cell: (c) => c.name },
-                  { label: "数值", cell: (c) => (c.usd !== undefined ? usd(c.usd) : c.count !== undefined ? num(c.count) : "--"), num: true },
-                  { label: "历史分位", cell: (c) => <span className={toneClass(heatTone(c.percentile))}>{c.percentile}</span>, num: true },
+                  { label: "Component", cell: (c) => termEn(c.name) },
+                  { label: "Value", cell: (c) => (c.usd !== undefined ? usd(c.usd) : c.count !== undefined ? num(c.count) : "--"), num: true },
+                  { label: "Percentile", cell: (c) => <span className={toneClass(heatTone(c.percentile))}>{c.percentile}</span>, num: true },
                 ]}
               />
-              {tr.components_note ? <p className="meta">{tr.components_note}</p> : null}
+              {tr.components_note ? <p className="meta">{termEn(tr.components_note)}</p> : null}
             </>
           ) : null}
         </>
@@ -234,24 +236,35 @@ function trench(r: Report): Chapter | null {
   }
   if (t.launchpads) {
     const lp = t.launchpads;
-    if (lp.total) bits.push(`发射台 ${usd(lp.total.volume_usd)}`);
+    if (lp.total) bits.push(`Launchpads ${usd(lp.total.volume_usd)}`);
     sections.push({
       id: "launchpads",
-      title: "发射台",
+      title: "Launchpads",
       body: (
         <>
           {lp.total ? (
             <p>
-              合计成交额 <strong className="term">{usd(lp.total.volume_usd)}</strong>，新发射 {num(lp.total.launches)} 个。
+              Total Volume <strong className="term">{usd(lp.total.volume_usd)}</strong> · Launches {num(lp.total.launches)}
             </p>
           ) : null}
           <Table
-            caption="发射台"
+            caption="Launchpads"
             rows={lp.rows}
             columns={[
-              { label: "发射台", cell: (x) => x.name },
-              { label: "成交额", cell: (x) => usd(x.volume_usd), num: true },
-              { label: "新发射", cell: (x) => num(x.launches), num: true },
+              {
+                label: "Launchpad",
+                cell: (x) => {
+                  const { chain, name } = splitPad(x.name);
+                  return (
+                    <span className="chain-cell" title={chain ? `${chain} / ${name}` : undefined}>
+                      <TokenIcon symbol={name} src={llamaIconUrl(name, PAD_SLUGS)} />
+                      {name}
+                    </span>
+                  );
+                },
+              },
+              { label: "Volume", cell: (x) => usd(x.volume_usd), num: true },
+              { label: "Launches", cell: (x) => num(x.launches), num: true },
             ]}
           />
           {lp.caption ? <p className="meta">{lp.caption}</p> : null}
@@ -261,24 +274,32 @@ function trench(r: Report): Chapter | null {
   }
   if (t.bots) {
     const b = t.bots;
-    if (b.total) bits.push(`机器人 ${usd(b.total.volume_usd)}`);
+    if (b.total) bits.push(`Bots ${usd(b.total.volume_usd)}`);
     sections.push({
       id: "bots",
-      title: "交易机器人",
+      title: "Trading Bots",
       body: (
         <>
           {b.total ? (
             <p>
-              合计成交额 <strong className="term">{usd(b.total.volume_usd)}</strong>，手续费 {usd(b.total.fees_usd)}。
+              Total Volume <strong className="term">{usd(b.total.volume_usd)}</strong> · Fees {usd(b.total.fees_usd)}
             </p>
           ) : null}
           <Table
-            caption="交易机器人"
+            caption="Trading Bots"
             rows={b.rows}
             columns={[
-              { label: "机器人", cell: (x) => x.name },
-              { label: "成交额", cell: (x) => usd(x.volume_usd), num: true },
-              { label: "手续费", cell: (x) => usd(x.fees_usd), num: true },
+              {
+                label: "Bot",
+                cell: (x) => (
+                  <span className="chain-cell">
+                    <TokenIcon symbol={x.name} src={botIconUrl(x.name)} />
+                    {x.name}
+                  </span>
+                ),
+              },
+              { label: "Volume", cell: (x) => usd(x.volume_usd), num: true },
+              { label: "Fees", cell: (x) => usd(x.fees_usd), num: true },
             ]}
           />
           {b.warning ? (
@@ -301,18 +322,21 @@ function trench(r: Report): Chapter | null {
     const major = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
     sections.push({
       id: "chains",
-      title: "各链概况",
+      title: "Chains",
       body: (
         <>
           <Table
-            caption="各链概况"
+            caption="Chains"
             rows={rows}
             columns={[
               {
-                label: "链",
+                label: "Chain",
                 cell: (c) => (
                   <>
-                    {c.name}
+                    <span className="chain-cell">
+                      <TokenIcon symbol={c.name} src={chainIconUrl(c.name)} />
+                      {c.name}
+                    </span>
                     {c.date && major && c.date !== major ? (
                       <>
                         {" "}
@@ -322,8 +346,8 @@ function trench(r: Report): Chapter | null {
                   </>
                 ),
               },
-              { label: "DEX 成交额", cell: (c) => usd(c.dex_volume_usd), num: true },
-              { label: "活跃钱包", cell: (c) => num(c.wallets), num: true },
+              { label: "DEX Volume", cell: (c) => usd(c.dex_volume_usd), num: true },
+              { label: "Active Wallets", cell: (c) => num(c.wallets), num: true },
             ]}
           />
           {t.chains.caption ? <p className="meta">{t.chains.caption}</p> : null}
@@ -342,7 +366,7 @@ function trench(r: Report): Chapter | null {
         </>
       ),
     });
-  return { id: "trench", title: "Trench 与链上", desc: bits.join(" · "), sections };
+  return { id: "trench", title: "Trench & On-chain", desc: bits.join(" · "), sections };
 }
 
 /** 代币榜列表：Defined（旧期）与 DexScreener（新期）共用 */
@@ -353,6 +377,7 @@ function tokenList(tokens: (ListedToken & { dex?: string; pair_created_at?: stri
         <li key={t.url} className="entry">
           <div className="entry-head">
             <span className="entry-rank">{i + 1}</span>
+            <TokenIcon symbol={t.symbol} src={t.icon} />
             <Ext href={t.url} className="entry-title">
               {t.symbol}
             </Ext>
@@ -360,14 +385,92 @@ function tokenList(tokens: (ListedToken & { dex?: string; pair_created_at?: stri
             {t.status ? <Pill tone={t.status === "新上" ? "accent" : "muted"}>{t.status}</Pill> : null}
           </div>
           <p className="entry-meta">
-            流动性 {usd(t.liquidity_usd)} · 24h 成交额 {usd(t.volume_24h_usd)}
+            Liquidity {usd(t.liquidity_usd)} · 24h Volume {usd(t.volume_24h_usd)}
             {t.dex ? ` · ${t.dex}` : ""}
-            {t.pair_created_at ? ` · 交易对创建于 ${t.pair_created_at}` : ""}
+            {t.pair_created_at ? ` · Pair created ${t.pair_created_at}` : ""}
           </p>
           <p className="entry-body">{t.narrative ? <Rich text={t.narrative} /> : "暂无可核实的项目资料。"}</p>
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * Trench 分项名的英文显示。分项名来自出报脚本（中文），数据里保持中文，
+ * 因为脚本按名字与上一期比较「新增分项」；这里只在显示时换成 crypto 术语，旧期同样生效。
+ */
+const TERM_EN: [string, string][] = [
+  ["发射台成交额", "Launchpad Volume"],
+  ["发射台收入", "Launchpad Revenue"],
+  ["机器人成交额", "Bot Volume"],
+  ["机器人手续费", "Bot Fees"],
+  ["新发射", "New Launches"],
+  ["发射台", "Launchpads"],
+  ["机器人", "Bots"],
+];
+const termEn = (text: string) => TERM_EN.reduce((t, [zh, en]) => t.replaceAll(zh, en), text);
+
+/**
+ * 链图标：引用 DexScreener 的链图标（https://dd.dexscreener.com/ds-data/chains/{链}.png）。
+ * TehcScreener 给的是显示名，这里换成 DexScreener 的链 id；没对上或加载失败时由 TokenIcon 显示首字母占位。
+ */
+const CHAIN_IDS: Record<string, string> = { hyperevm: "hyperevm" };
+function chainIconUrl(name: string): string | undefined {
+  const key = name.trim().toLowerCase();
+  const id = CHAIN_IDS[key] ?? key;
+  return /^[a-z0-9-]+$/.test(id) ? `https://dd.dexscreener.com/ds-data/chains/${id}.png` : undefined;
+}
+
+/**
+ * Trading Bots 表的图标：引用 DefiLlama 的协议图标（https://icons.llamao.fi/icons/protocols/{slug}?w=48&h=48）。
+ * TehcScreener 给的是显示名；名字与 DefiLlama slug 不同的在 BOT_SLUGS 里对照（未逐个核实，对不上时显示首字母占位）。
+ * fomo、gmgn 与收入章取数用的 DefiLlama slug 一致。
+ */
+const BOT_SLUGS: Record<string, string> = { "pumpfun app": "pump.fun", terminal: "padre" };
+/** 发射台同理（未逐个核实）；名字里的链前缀先由 splitPad 去掉 */
+const PAD_SLUGS: Record<string, string> = { pumpfun: "pump.fun", letsbonk: "letsbonk.fun" };
+function llamaIconUrl(name: string, slugs: Record<string, string>): string | undefined {
+  const key = name.trim().toLowerCase();
+  const slug = slugs[key] ?? key.replace(/\s+/g, "-");
+  return /^[a-z0-9.-]+$/.test(slug) ? `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48` : undefined;
+}
+const botIconUrl = (name: string) => llamaIconUrl(name, BOT_SLUGS);
+
+/** TehcScreener 发射台名形如「solana / pumpfun」：拆出链与发射台名，页面只显示发射台名（链放在悬停提示里） */
+function splitPad(full: string): { chain: string | null; name: string } {
+  const i = full.indexOf(" / ");
+  return i > 0 ? { chain: full.slice(0, i), name: full.slice(i + 3) } : { chain: null, name: full };
+}
+
+/**
+ * 代币图标：直接引用 DexScreener 图床地址（不带 referrer、懒加载）。
+ * 没有图标或加载失败时，显示按代币名首字母生成的占位圆标，不留空白。
+ */
+function TokenIcon({ symbol, src }: { symbol: string; src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (src && !failed)
+    return (
+      <img
+        className="token-icon"
+        src={src}
+        alt=""
+        width={20}
+        height={20}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
+    );
+  const ch = Array.from(symbol.trim())[0]?.toUpperCase() ?? "?";
+  // 同一个代币名每次得到同一种颜色
+  let h = 0;
+  for (const c of symbol) h = (h * 31 + c.codePointAt(0)!) % 360;
+  return (
+    <span className="token-icon token-icon-fallback" style={{ ["--h" as string]: h }} aria-hidden="true">
+      {ch}
+    </span>
   );
 }
 
@@ -389,7 +492,7 @@ function defined(r: Report): Chapter | null {
   });
   return {
     id: "defined",
-    title: "Defined 新池",
+    title: "Defined New Pairs",
     desc: `前 ${d.tokens.length}：${d.tokens.map((t) => t.symbol).join("、")}`,
     lead: <p>{d.title}</p>,
     sections,
@@ -415,7 +518,7 @@ function dexscreener(r: Report): Chapter | null {
   });
   return {
     id: "dexscreener",
-    title: "DexScreener 最新资料代币",
+    title: "DexScreener Token Profiles",
     desc: `前 ${d.tokens.length}：${d.tokens.map((t) => t.symbol).join("、")}`,
     lead: <p>{d.title}</p>,
     sections,

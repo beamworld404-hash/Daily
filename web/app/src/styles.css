@@ -153,12 +153,13 @@ textarea {
   width: 32px;
   height: 32px;
   border-radius: 4px;
-  background: var(--strong);
-  color: var(--bg);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1;
+  overflow: hidden;
   text-decoration: none;
+}
+.mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .icon-btn {
@@ -188,14 +189,54 @@ textarea {
   padding: 120px 0 280px; /* 底部留出书卡的位置 */
 }
 
+/* 全站字号上限 24px：期首大标题 24 → 章标题 22 → 小节 18 */
 .display {
   font-weight: 700;
-  font-size: 44px;
-  line-height: 52px;
+  font-size: 24px;
+  line-height: 32px;
   letter-spacing: -0.02em;
   color: var(--strong);
   margin-bottom: 16px;
   text-wrap: balance;
+}
+
+/* 主页开头：logo → 问候 → 今天日期（参考作品集首页的头像 + 问候 + 简介） */
+.index-logo {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px; /* 与原 56px 时的 12px 圆角同比例 */
+  overflow: hidden;
+  margin-bottom: 40px;
+}
+
+.index-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.greeting {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--strong);
+}
+
+.index-today {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.index-summary {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--body);
+  text-wrap: pretty;
 }
 
 .lead {
@@ -249,6 +290,22 @@ textarea {
   line-height: 1.5;
   font-weight: 500;
   color: var(--strong);
+}
+
+/* 主页各期：一行，左标题右关键数 */
+.row-meta-layout .row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-meta {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .row-desc {
@@ -454,6 +511,18 @@ textarea {
   transition: color 0.15s ease-out;
 }
 
+/* 编号单独一列：长章名换行时与上一行文字对齐，不钻到编号下面 */
+.toc-list a:has(> .toc-num) {
+  display: flex;
+}
+
+.toc-num {
+  flex-shrink: 0;
+  min-width: 1.5em;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
 .toc-list a.toc-section {
   padding-left: 12px;
 }
@@ -493,10 +562,34 @@ textarea {
   margin-top: 72px;
 }
 
+/* 期首只剩日期行：第一章紧跟其后，不要分隔线和大间距 */
+.issue-head + .issue-chapter {
+  margin-top: 0;
+}
+
+.issue-head + .issue-chapter .chapter-title {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* 标题隐藏的小节：正文直接接在章标题下 */
+.prose > section:first-child > h3.sr-only + * {
+  margin-top: 0;
+}
+
+/* 章标题下一句数据概括：只读这一句也能知道本章结论 */
+.chapter-summary {
+  margin: -16px 0 32px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
 .chapter-title {
   font-weight: 700;
-  font-size: 32px;
-  line-height: 40px;
+  font-size: 22px;
+  line-height: 30px;
   letter-spacing: -0.025em;
   color: var(--strong);
   margin-bottom: 32px;
@@ -526,8 +619,8 @@ textarea {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
   font-weight: 600;
-  font-size: 22px;
-  line-height: 30px;
+  font-size: 18px;
+  line-height: 26px;
   letter-spacing: -0.01em;
   color: var(--strong);
   scroll-margin-top: 32px;
@@ -604,7 +697,7 @@ textarea {
 
 .figure-value {
   margin-top: 4px;
-  font-size: 32px;
+  font-size: 24px;
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -835,6 +928,37 @@ td:first-child {
   font-variant-numeric: tabular-nums;
 }
 
+.chain-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.token-icon {
+  flex-shrink: 0;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--hover);
+}
+
+.token-icon-fallback {
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: hsl(var(--h) 45% 32%);
+  background: hsl(var(--h) 60% 90%);
+}
+
+:root[data-theme="dark"] .token-icon-fallback {
+  color: hsl(var(--h) 60% 82%);
+  background: hsl(var(--h) 30% 24%);
+}
+
 .prose .entry-title {
   font-weight: 500;
   color: var(--strong);
@@ -1007,10 +1131,6 @@ td:first-child {
     padding-bottom: 220px;
   }
 
-  .display {
-    font-size: 36px;
-    line-height: 44px;
-  }
 
   .row-title {
     font-size: 16px;
@@ -1021,14 +1141,21 @@ td:first-child {
     line-height: 22px;
   }
 
+  /* 窄屏：关键数换到标题下一行，标题不被挤断 */
+  .row-meta-layout {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .row-meta {
+    text-align: left;
+  }
+
   .issue {
     padding-top: 88px;
   }
 
-  .chapter-title {
-    font-size: 30px;
-    line-height: 36px;
-  }
 
   .book {
     bottom: calc(-1 * var(--h) + 84px - var(--drop));
