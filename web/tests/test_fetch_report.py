@@ -63,6 +63,9 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
         ("robinhood", "0xGggg", "0xPAIRG", "GGG", 10000, 200000),
     ]
     profiles = [{"chainId": c, "tokenAddress": a, "url": f"https://dexscreener.com/{c}/{a}"} for c, a, *_ in toks]
+    # 图标：AAA 正常，EEE 指向外站（应被丢弃），其余没有上传
+    profiles[0]["icon"] = "https://dd.dexscreener.com/ds-data/tokens/solana/AAAApump.png"
+    profiles[4]["icon"] = "https://evil.example.com/x.png"
     sol = [pair(c, a, p, s, l, v) for c, a, p, s, l, v in toks if c == "solana"]
     rh = [pair(c, a, p, s, l, v) for c, a, p, s, l, v in toks if c == "robinhood"]
     # 同一代币第二个交易对，流动性更低，不应被选中
@@ -199,6 +202,10 @@ class FetchReportTests(unittest.TestCase):
             self.assertTrue(t["url"].startswith(f"https://dexscreener.com/{t['chain']}/"))
             self.assertIsNone(t["narrative"])
             self.assertNotIn("status", t)  # 第一期切换：不标新上 / 名次变化
+        icons = {t["symbol"]: t.get("icon") for t in ds["tokens"]}
+        self.assertEqual(icons["AAA"], "https://dd.dexscreener.com/ds-data/tokens/solana/AAAApump.png")
+        self.assertIsNone(icons["EEE"])  # 非 DexScreener 图床地址不收
+        self.assertIsNone(icons["BBB"])  # 没上传图标
         self.assertIn("不做新上 / 掉出对比", ds["changes"])
         self.assertIn("/token-profiles/latest/v1", ds["caption"])
         self.assertIn("不是「新池」榜", ds["caption"])
