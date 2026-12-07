@@ -22,6 +22,7 @@ export type ListedToken = {
   volume_24h_usd: number;
   status?: string;
   narrative: string | null;
+  icon?: string;
 };
 
 export type Report = {
@@ -79,7 +80,8 @@ export type Report = {
     fetched_at: string;
     caption: string;
     changes?: string;
-    tokens: (ListedToken & { chain: string; address?: string; dex?: string; pair_created_at?: string })[];
+    /** icon：项目方在 DexScreener 上传的图标地址（https://*.dexscreener.com/…），页面直接引用 */
+    tokens: (ListedToken & { chain: string; address?: string; dex?: string; pair_created_at?: string; icon?: string })[];
     method: string;
   };
   reddit?: {
