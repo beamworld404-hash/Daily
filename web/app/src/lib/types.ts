@@ -109,7 +109,16 @@ export type Report = {
     since?: string;
     summary?: string;
     note?: string;
-    posts: { title: string; url: string; author: string; comments: number | null }[];
+    posts: {
+      title: string;
+      url: string;
+      author: string;
+      comments: number | null;
+      score?: number;
+      kind?: string;
+      excerpt?: string;
+      top_comment?: { author: string; score?: number; excerpt: string };
+    }[];
   };
   github?: { org: string; url: string; updated: boolean; text: string };
   x_digest?: {

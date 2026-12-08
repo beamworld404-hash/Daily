@@ -746,14 +746,29 @@ function communityChapter(r: Report): Chapter | null {
                   {reddit.summary ?? (reddit.posts.length ? `本窗口有 ${reddit.posts.length} 篇新帖。` : "新帖 RSS 暂无新帖。")}
                 </p>
                 {reddit.posts.length ? (
-                  <ul className="bullets">
+                  <ul className="reddit-list">
                     {reddit.posts.map((p) => (
-                      <li key={p.url}>
-                        <Ext href={p.url}>{p.title}</Ext>
-                        <span className="inline-meta">
-                          {" "}
-                          · {p.author} · 评论 {p.comments ?? "--"}
-                        </span>
+                      <li key={p.url} className="reddit-item">
+                        <div className="reddit-head">
+                          <Ext href={p.url} className="reddit-title">
+                            {p.title}
+                          </Ext>
+                          {p.kind ? <Pill tone="muted">{p.kind}</Pill> : null}
+                          <span className="inline-meta">
+                            {p.author}
+                            {p.score !== undefined ? ` · ${p.score} 赞` : ""} · 评论 {p.comments ?? "--"}
+                          </span>
+                        </div>
+                        {p.excerpt ? <p className="reddit-excerpt">{p.excerpt}</p> : null}
+                        {p.top_comment ? (
+                          <p className="reddit-comment">
+                            <span className="reddit-comment-meta">
+                              热评 {p.top_comment.author}
+                              {p.top_comment.score !== undefined ? `（${p.top_comment.score} 赞）` : ""}：
+                            </span>
+                            {p.top_comment.excerpt}
+                          </p>
+                        ) : null}
                       </li>
                     ))}
                   </ul>
