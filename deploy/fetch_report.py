@@ -973,7 +973,7 @@ def compose(date: str, parts: dict[str, Part], prev: Prev, started: datetime, fi
     report: dict[str, Any] = {
         "schema_version": 1,
         "date": date,
-        "edition": "早报",
+        "edition": "晚报" if finished.astimezone(SH).hour >= 17 else "早报",
         "issued_at": finished.astimezone(SH).strftime("%Y-%m-%d %H:%M"),
         "coverage": coverage,
         "summary": "".join(sentences[:3]) or "本期只取到部分数据，详见取数与来源。",
@@ -1117,7 +1117,7 @@ def main(argv: list[str] | None = None) -> int:
     os.replace(tmp, target)  # 同一目录内 rename，daily-cron 不会读到半个文件
     shutil.rmtree(stage_dir, ignore_errors=True)
     prune_runs(LOGS / "runs")
-    print(f"已投放：{target}（等待 09:15 起的 deploy/daily-cron.sh 发布）")
+    print(f"已投放：{target}（等待 20:15 起的 deploy/daily-cron.sh 发布）")
     return 0
 
 
