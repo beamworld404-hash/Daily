@@ -84,6 +84,21 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
             {"value": "28", "value_classification": "Fear", "timestamp": str(T1112)},
             {"value": "29", "value_classification": "Fear", "timestamp": str(T1112 - DAY)},
         ]},
+        fr.CMC_ALTSEASON.format(start=T1112 + DAY + 40 * 60 - fr.ROTATION_DAYS * DAY, end=T1112 + DAY + 40 * 60): {
+            "data": {"points": [
+                {"altcoinIndex": "55", "timestamp": str(T1112)},
+                {"altcoinIndex": "57", "timestamp": str(T1112 + DAY)},
+            ]}
+        },
+        fr.CMC_DOM_HIST: {
+            "data": {"quotes": [
+                {"timestamp": "2026-11-11T03:05:00.000Z", "btcDominance": 56.10},
+                {"timestamp": "2026-11-12T03:05:00.000Z", "btcDominance": 55.40},
+            ]}
+        },
+        fr.CMC_DOM_NOW: {
+            "data": {"dominance": [{"mcProportion": 55.24, "mcChangePct30d": -4.77}]}
+        },
         fr.LLAMA_URL.format(slug="fomo"): {"totalDataChart": chart(start, fomo) + [[T1112 - 400 * DAY, 1844534]]},
         fr.LLAMA_URL.format(slug="gmgn"): {"totalDataChart": chart(start, gmgn)},
         fr.TEHC + "/status": {"synced_at": "2026-11-12 14:22:41.3462+00"},
@@ -309,6 +324,17 @@ class FetchReportTests(unittest.TestCase):
         self.assertEqual(fr.usd(1844534), "$1.84M")
         self.assertEqual(fr.usd(999.5), "$999.50")
         self.assertEqual(fr.usd(1005), "$1.01K")  # 0.5 进位（不是银行家舍入）
+
+    def test_rotation_parses_altseason_and_btc_dominance(self):
+        rep, _ = self.build()
+        rot = rep["rotation"]
+        self.assertEqual(rot["source"], "CoinMarketCap")
+        self.assertEqual(rot["altcoin_season"]["value"], 57)
+        self.assertEqual(rot["altcoin_season"]["previous"]["value"], 55)
+        self.assertEqual(rot["btc_dominance"]["value"], 55.24)
+        self.assertEqual(rot["btc_dominance"]["change_30d"], -4.77)
+        self.assertEqual(len(rot["btc_dominance"]["history"]), 3)
+        self.assertEqual(validate_report(rep, "2026-11-13"), [])
 
 
 class CliGuardTests(unittest.TestCase):

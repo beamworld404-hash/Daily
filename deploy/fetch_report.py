@@ -54,6 +54,10 @@ INCOMING = Path(os.environ.get("DAILY_INCOMING", "/home/ubuntu/briefs/incoming")
 LOGS = Path(os.environ.get("DAILY_LOGS", "/home/ubuntu/briefs/daily-report-incr-design/logs"))
 
 FNG_URL = "https://api.alternative.me/fng/?limit=2"
+CMC_ALTSEASON = "https://api.coinmarketcap.com/data-api/v3/altcoin-season/chart?start={start}&end={end}"
+CMC_DOM_HIST = "https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/historical?interval=1d&count=90"
+CMC_DOM_NOW = "https://api.coinmarketcap.com/data-api/v3/global-metrics/dominance/overview"
+ROTATION_DAYS = 90
 LLAMA_URL = "https://api.llama.fi/summary/fees/{slug}?dataType=dailyRevenue"
 LLAMA_PROTOCOLS = [("FOMO", "fomo"), ("GMGN", "gmgn")]  # 展示顺序与 11-12 期一致
 TEHC = "https://tehcscreener.com/api/v1"
@@ -286,6 +290,104 @@ def part_fng(http: Http) -> Part:
     return Part("fng", fng, _chk("恐惧贪婪指数", "ok", meta), {"title": "Alternative.me", "detail": detail},
                 [{"title": "Fear & Greed Index", "site": "Alternative.me", "url": "https://alternative.me/crypto/fear-and-greed-index/"}],
                 facts={"fng": fng})
+
+
+# ---- CoinMarketCap 资金轮动（山寨季指数 & BTC 市占率） ----
+
+
+def build_rotation(alt_payload: dict | None, dom_hist_payload: dict | None, dom_now_payload: dict | None, now: datetime) -> dict | None:
+    out: dict[str, Any] = {"source": "CoinMarketCap"}
+    if alt_payload:
+        by_day: dict[str, int] = {}
+        for pt in (alt_payload.get("data") or {}).get("points") or []:
+            ts, idx = pt.get("timestamp"), pt.get("altcoinIndex")
+            if ts is None or idx is None:
+                continue
+            d = datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
+            v = int(round(float(idx)))
+            if 0 <= v <= 100:
+                by_day[d] = v
+        hist = [{"date": d, "value": by_day[d]} for d in sorted(by_day)[-ROTATION_DAYS:]]
+        if hist:
+            blk: dict[str, Any] = {"date": hist[-1]["date"], "value": hist[-1]["value"], "history": hist}
+            if len(hist) >= 2:
+                blk["previous"] = hist[-2]
+            out["altcoin_season"] = blk
+
+    if dom_hist_payload:
+        by_day_f: dict[str, float] = {}
+        for q in (dom_hist_payload.get("data") or {}).get("quotes") or []:
+            ts, dom = q.get("timestamp"), q.get("btcDominance")
+            if not isinstance(ts, str) or len(ts) < 10 or not isinstance(dom, (int, float)) or isinstance(dom, bool):
+                continue
+            v = round(float(dom), 2)
+            if 0 <= v <= 100:
+                by_day_f[ts[:10]] = v
+        change_30d = None
+        if dom_now_payload:
+            doms = (dom_now_payload.get("data") or {}).get("dominance") or []
+            if doms and isinstance(doms[0], dict):
+                prop = doms[0].get("mcProportion")
+                if isinstance(prop, (int, float)) and not isinstance(prop, bool) and 0 <= prop <= 100:
+                    by_day_f[now.astimezone(UTC).strftime("%Y-%m-%d")] = round(float(prop), 2)
+                ch30 = doms[0].get("mcChangePct30d")
+                if isinstance(ch30, (int, float)) and not isinstance(ch30, bool):
+                    change_30d = round(float(ch30), 2)
+        hist_f = [{"date": d, "value": by_day_f[d]} for d in sorted(by_day_f)[-ROTATION_DAYS:]]
+        if hist_f:
+            if change_30d is None and len(hist_f) >= 31:
+                change_30d = round(hist_f[-1]["value"] - hist_f[-31]["value"], 2)
+            blk_d: dict[str, Any] = {"date": hist_f[-1]["date"], "value": hist_f[-1]["value"], "history": hist_f}
+            if change_30d is not None:
+                blk_d["change_30d"] = change_30d
+            out["btc_dominance"] = blk_d
+
+    if "altcoin_season" not in out and "btc_dominance" not in out:
+        return None
+    return out
+
+
+def part_rotation(http: Http, now: datetime) -> Part:
+    src = "cmc"
+    title = "山寨季指数 / BTC 市占率"
+    detail = "CoinMarketCap 公开数据接口：altcoin-season/chart（近 90 日）与 global-metrics BTC Dominance（近 90 日），无需密钥。"
+    links = [
+        {"title": "Altcoin Season Index", "site": "CoinMarketCap", "url": "https://coinmarketcap.com/charts/altcoin-season-index/"},
+        {"title": "Bitcoin Dominance", "site": "CoinMarketCap", "url": "https://coinmarketcap.com/charts/bitcoin-dominance/"},
+    ]
+    end_ts = int(now.timestamp())
+    start_ts = end_ts - ROTATION_DAYS * 86400
+    alt_raw = dom_hist_raw = dom_now_raw = None
+    errs = []
+    try:
+        alt_raw = http.json(src, CMC_ALTSEASON.format(start=start_ts, end=end_ts), "cmc-altseason.json")
+    except FetchError as e:
+        errs.append(f"山寨季：{e}")
+    try:
+        dom_hist_raw = http.json(src, CMC_DOM_HIST, "cmc-dom-hist.json")
+    except FetchError as e:
+        errs.append(f"BTC 市占率历史：{e}")
+    try:
+        dom_now_raw = http.json(src, CMC_DOM_NOW, "cmc-dom-now.json")
+    except FetchError:
+        pass
+    try:
+        rot = build_rotation(alt_raw, dom_hist_raw, dom_now_raw, now)
+    except (KeyError, TypeError, ValueError) as e:
+        return Part("rotation", None, _chk(title, "failed", f"返回格式异常：{e}；{http.summary(src)}"),
+                    {"title": "CoinMarketCap", "detail": detail + "本次返回格式异常，本期省略。"}, links)
+    if rot is None:
+        return Part("rotation", None, _chk(title, "failed", f"失败：{'；'.join(errs)}；{http.summary(src)}"),
+                    {"title": "CoinMarketCap", "detail": detail + "本次取数失败，本期省略。"}, links)
+    bits = []
+    if "altcoin_season" in rot:
+        bits.append(f"山寨季 {rot['altcoin_season']['value']}")
+    if "btc_dominance" in rot:
+        bits.append(f"BTC.D {rot['btc_dominance']['value']:.2f}%")
+    st = "partial" if errs else "ok"
+    meta = f"{http.summary(src)}；" + "，".join(bits) + (f"；失败：{'；'.join(errs)}" if errs else "")
+    return Part("rotation", rot, _chk(title, st, meta), {"title": "CoinMarketCap", "detail": detail}, links,
+                facts={"rotation": rot})
 
 
 # ---- DefiLlama ----
@@ -966,9 +1068,9 @@ def compose(date: str, parts: dict[str, Part], prev: Prev, started: datetime, fi
         props.append({"label": "原始响应", "value": f"本机仓库外 {raw_dir.name}（logs/runs 下）"})
 
     checklist = [parts["reddit"].check, reddit_comments_check(), parts["github"].check, parts["revenue"].check,
-                 parts["tehc"].check, parts["fng"].check, parts["dexscreener"].check, x_check()[0]]
-    sources = [parts[k].source for k in ("reddit", "github", "revenue", "tehc", "fng", "dexscreener")] + [x_check()[1]]
-    links = [ln for k in ("reddit", "github", "revenue", "tehc", "fng", "dexscreener") for ln in parts[k].links]
+                 parts["tehc"].check, parts["fng"].check, parts["rotation"].check, parts["dexscreener"].check, x_check()[0]]
+    sources = [parts[k].source for k in ("reddit", "github", "revenue", "tehc", "fng", "rotation", "dexscreener")] + [x_check()[1]]
+    links = [ln for k in ("reddit", "github", "revenue", "tehc", "fng", "rotation", "dexscreener") for ln in parts[k].links]
 
     report: dict[str, Any] = {
         "schema_version": 1,
@@ -981,7 +1083,7 @@ def compose(date: str, parts: dict[str, Part], prev: Prev, started: datetime, fi
     }
     if notices:
         report["notices"] = notices
-    for key in ("fng", "revenue", "tehc", "dexscreener", "reddit", "github"):
+    for key in ("fng", "rotation", "revenue", "tehc", "dexscreener", "reddit", "github"):
         if parts[key].data is not None:
             report[key] = parts[key].data
     report["methods"] = {"properties": props, "checklist": checklist, "sources": sources, "links": links}
@@ -1007,6 +1109,7 @@ def run_fetch(date: str, http: Http, content: Path = CONTENT, raw_dir: Path | No
     started = datetime.now(UTC)
     parts: dict[str, Part] = {}
     parts["fng"] = part_fng(http)
+    parts["rotation"] = part_rotation(http, started)
     parts["revenue"] = part_revenue(http, prev.report, started)
     parts["tehc"] = part_tehc(http, prev.report, parts["revenue"].data)
     parts["reddit"] = part_reddit(http, prev.since, started)

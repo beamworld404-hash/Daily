@@ -115,6 +115,34 @@ def validate_report(data: Any, filename_date: str | None = None) -> list[str]:
                     v.err(f"{p}.{k}.value", "应在 0–100 之间")
                 v.get(o, "class_zh", f"{p}.{k}", str)
 
+    # 资金轮动（山寨季指数 & BTC 市占率）
+    rot = v.get(data, "rotation", r, dict, required=False)
+    if rot is not None:
+        p = f"{r}.rotation"
+        v.get(rot, "source", p, str)
+        for key in ("altcoin_season", "btc_dominance"):
+            blk = v.get(rot, key, p, dict, required=False)
+            if blk is None:
+                continue
+            pb = f"{p}.{key}"
+            v.date(blk, "date", pb)
+            val = v.get(blk, "value", pb, NUM)
+            if val is not None and not 0 <= val <= 100:
+                v.err(f"{pb}.value", "应在 0–100 之间")
+            if key == "altcoin_season":
+                pv = v.get(blk, "previous", pb, dict, required=False)
+                if pv is not None:
+                    v.date(pv, "date", f"{pb}.previous")
+                    v.get(pv, "value", f"{pb}.previous", NUM)
+            else:
+                v.get(blk, "change_30d", pb, NUM, required=False)
+            hist = v.items(blk, "history", pb, nonempty=True)
+            for i, h in enumerate(hist):
+                v.date(h, "date", f"{pb}.history[{i}]")
+                hv = v.get(h, "value", f"{pb}.history[{i}]", NUM)
+                if hv is not None and not 0 <= hv <= 100:
+                    v.err(f"{pb}.history[{i}].value", "应在 0–100 之间")
+
     # 收入
     rev = v.get(data, "revenue", r, dict, required=False)
     if rev is not None:
