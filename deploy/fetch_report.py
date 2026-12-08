@@ -62,6 +62,8 @@ LLAMA_URL = "https://api.llama.fi/summary/fees/{slug}?dataType=dailyRevenue"
 LLAMA_PROTOCOLS = [("FOMO", "fomo"), ("GMGN", "gmgn")]  # 展示顺序与 11-12 期一致
 TEHC = "https://tehcscreener.com/api/v1"
 REDDIT_API = "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Monad&limit=25&sort=desc"
+REDDIT_COMMENTS_API = "https://arctic-shift.photon-reddit.com/api/comments/search?link_id={id}&limit=10&sort=desc"
+REDDIT_MAX_COMMENT_FETCH = 5
 GH_ORG = "rarefriends"
 GH_API = "https://api.github.com"
 DS_API = "https://api.dexscreener.com"
@@ -629,12 +631,78 @@ def part_tehc(http: Http, prev: dict | None, revenue: dict | None) -> Part:
 
 # ---- Reddit（通过 Arctic Shift 公开归档镜像；Reddit 已于 2026-11-13 下线公开 RSS） ----
 
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(https?://[^)]+\)")
+_BARE_URL_RE = re.compile(r"https?://\S+")
+_WS_RE = re.compile(r"\s+")
+_REDDIT_REMOVED = {"[removed]", "[deleted]"}
 
-def build_reddit(payload: dict, since: datetime | None, until: datetime) -> tuple[dict, int, bool]:
+
+def _clean_excerpt(text: Any, limit: int = 180) -> str | None:
+    if not isinstance(text, str):
+        return None
+    s = html.unescape(text).strip()
+    if not s or s.lower() in _REDDIT_REMOVED:
+        return None
+    s = _MD_LINK_RE.sub(r"\1", s)
+    s = _BARE_URL_RE.sub("", s)
+    s = re.sub(r"(?m)^\s*>\s*", "", s)
+    s = s.replace("**", "").replace("__", "").replace("`", "")
+    s = _WS_RE.sub(" ", s).strip()
+    if not s:
+        return None
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    for sep in ("。", "！", "？", ". ", "! ", "? "):
+        idx = cut.rfind(sep)
+        if idx >= limit // 2:
+            return cut[: idx + len(sep)].strip()
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp >= limit // 2 else cut).rstrip(" ,;:-") + "…"
+
+
+def _post_kind(item: dict) -> str | None:
+    domain = str(item.get("domain") or "").lower()
+    if item.get("is_video") or domain == "v.redd.it":
+        return "视频"
+    if item.get("is_gallery") or domain == "i.redd.it":
+        return "图片"
+    if domain and not domain.startswith("self.") and "reddit.com" not in domain:
+        return "外链"
+    return None
+
+
+def _pick_top_comment(payload: dict | None) -> dict | None:
+    rows = (payload or {}).get("data")
+    if not isinstance(rows, list):
+        return None
+    best: tuple[int, int, dict] | None = None
+    for c in rows:
+        if not isinstance(c, dict):
+            continue
+        raw_author = str(c.get("author") or "").strip()
+        if not raw_author or raw_author.lower() in {"[deleted]", "[removed]", "automoderator"}:
+            continue
+        ex = _clean_excerpt(c.get("body"), limit=140)
+        if not ex:
+            continue
+        sc = c.get("score")
+        score = int(sc) if isinstance(sc, int) and not isinstance(sc, bool) else 0
+        author = raw_author if raw_author.startswith(("/u/", "u/")) else f"u/{raw_author}"
+        cand = {"author": author, "score": score, "excerpt": ex}
+        key = (score, len(ex))
+        if best is None or key > (best[0], best[1]):
+            best = (key[0], key[1], cand)
+    return best[2] if best else None
+
+
+def build_reddit(payload: dict, since: datetime | None, until: datetime,
+                 comments_by_id: dict[str, dict] | None = None) -> tuple[dict, int, bool, int]:
     rows = payload.get("data")
     if not isinstance(rows, list):
         raise FetchError("Arctic Shift 返回缺少 data 列表")
     posts = []
+    removed_count = 0
     for item in rows:
         if not isinstance(item, dict):
             continue
@@ -645,6 +713,15 @@ def build_reddit(payload: dict, since: datetime | None, until: datetime) -> tupl
         if since and t < since:
             continue
         if t > until:
+            continue
+        raw_body = str(item.get("selftext") or "").strip()
+        raw_author = str(item.get("author") or "").strip()
+        if (
+            raw_body.lower() in _REDDIT_REMOVED
+            or item.get("removed_by_category")
+            or raw_author.lower() in {"[deleted]", "[removed]", "automoderator"}
+        ):
+            removed_count += 1
             continue
         title = html.unescape(str(item.get("title") or "")).strip()
         perm = str(item.get("permalink") or "").strip()
@@ -657,42 +734,111 @@ def build_reddit(payload: dict, since: datetime | None, until: datetime) -> tupl
             url = f"https://www.reddit.com/r/Monad/comments/{pid}/"
         else:
             url = ""
-        raw_author = str(item.get("author") or "").strip()
         author = raw_author if not raw_author or raw_author.startswith(("/u/", "u/")) else f"u/{raw_author}"
         num_comments = item.get("num_comments")
         comments = int(num_comments) if isinstance(num_comments, int) and not isinstance(num_comments, bool) and num_comments >= 0 else None
-        if title and url.startswith("https://") and author:
-            posts.append({"title": title, "url": url, "author": author, "comments": comments})
-    maybe_truncated = bool(rows) and since is not None and len(posts) == len(rows)
+        sc = item.get("score")
+        score = int(sc) if isinstance(sc, int) and not isinstance(sc, bool) else None
+        if not (title and url.startswith("https://") and author):
+            continue
+        post: dict[str, Any] = {"title": title, "url": url, "author": author, "comments": comments}
+        if score is not None:
+            post["score"] = score
+        kind = _post_kind(item)
+        if kind:
+            post["kind"] = kind
+        excerpt = _clean_excerpt(raw_body, limit=180)
+        if excerpt:
+            post["excerpt"] = excerpt
+        if pid and comments_by_id and pid in comments_by_id:
+            tc = _pick_top_comment(comments_by_id[pid])
+            if tc:
+                post["top_comment"] = tc
+        posts.append(post)
+
+    posts.sort(key=lambda p: (p.get("comments") or 0, p.get("score") or 0), reverse=True)
+    maybe_truncated = bool(rows) and since is not None and (len(posts) + removed_count) == len(rows)
     since_txt = f"{sh_str(since, seconds=False)}（北京时间）" if since else "（无上一期）"
-    if posts:
-        summary = f"Arctic Shift 归档中自 {since_txt}起有 {len(posts)} 篇新帖，下面列出标题、作者与评论数，不做内容概括。"
+
+    if not posts:
+        summary = f"自 {since_txt}起没有有效新帖。这只代表归档窗口内为空，不等于没有讨论。"
+    elif len(posts) == 1:
+        p0 = posts[0]
+        stat_bits = []
+        if p0.get("score") is not None:
+            stat_bits.append(f"{p0['score']} 赞")
+        if p0.get("comments") is not None:
+            stat_bits.append(f"{p0['comments']} 评")
+        stat_txt = f"（{' · '.join(stat_bits)}）" if stat_bits else ""
+        kind_txt = f"{p0['kind']}帖" if p0.get("kind") else "帖子"
+        summary = f"自 {since_txt}起共 1 篇新{kind_txt}{stat_txt}，围绕「{p0['title']}」展开。"
     else:
-        summary = f"Arctic Shift 归档中自 {since_txt}起没有新帖。这只代表归档窗口内为空，不等于没有讨论。"
-    note = "数据来自社区归档镜像 Arctic Shift（Reddit 已于 2026-11-13 下线公开 RSS）。这是论坛讨论，不是行情判断。"
+        total_c = sum(p.get("comments") or 0 for p in posts)
+        p0 = posts[0]
+        others = "、".join(f"「{p['title']}」" for p in posts[1:3])
+        summary = (
+            f"自 {since_txt}起共 {len(posts)} 篇新帖（累计 {total_c} 条评论），"
+            f"讨论最集中于「{p0['title']}」（{p0.get('comments') or 0} 评"
+            + (f" · {p0['score']} 赞" if p0.get("score") is not None else "")
+            + f"），其余话题包括 {others}。"
+        )
+
+    note = "数据与正文/热评摘录来自社区归档镜像 Arctic Shift（Reddit 已于 2026-11-13 下线公开 RSS），按规则自动提炼，未经模型改写。这是论坛讨论，不是行情判断。"
     if maybe_truncated:
         note = f"本次返回的 {len(rows)} 条全部在窗口内，更早的新帖可能未列出。" + note
     return ({"subreddit": "r/Monad", "url": "https://www.reddit.com/r/Monad/", "since": since_txt,
-             "summary": summary, "note": note, "posts": posts}, len(rows), maybe_truncated)
+             "summary": summary, "note": note, "posts": posts}, len(rows), maybe_truncated, removed_count)
 
 
 def part_reddit(http: Http, since: datetime | None, now: datetime) -> Part:
     src = "reddit"
-    title = "r/Monad 新帖（Arctic Shift）"
+    title = "r/Monad 新帖与热评（Arctic Shift）"
     detail = ("Reddit 已于 2026-11-13 下线公开 RSS，改用公开免密钥社区归档接口 Arctic Shift"
-              "（arctic-shift.photon-reddit.com/api/posts/search?subreddit=Monad&limit=25&sort=desc）按发帖时间筛选，"
-              "直接返回评论数。无新帖只指归档窗口内为空，不等于无讨论。")
+              "（arctic-shift.photon-reddit.com/api/posts/search 与 /api/comments/search）按发帖时间筛选，"
+              "自动过滤已删除帖，并按规则提炼正文首段与最高赞评论。无新帖只指归档窗口内为空，不等于无讨论。")
     links = [
         {"title": "r/Monad", "site": "Reddit", "url": "https://www.reddit.com/r/Monad/"},
         {"title": "Arctic Shift", "site": "photon-reddit.com", "url": "https://arctic-shift.photon-reddit.com/"},
     ]
     try:
-        rd, n, trunc = build_reddit(http.json(src, REDDIT_API, "reddit-new.json"), since, now)
+        raw = http.json(src, REDDIT_API, "reddit-new.json")
+        # 为窗口内有评论的帖子抓取热评（最多前 REDDIT_MAX_COMMENT_FETCH 篇，单帖失败不阻塞主流程）
+        comments_by_id: dict[str, dict] = {}
+        rows = raw.get("data") if isinstance(raw, dict) else None
+        if isinstance(rows, list):
+            cands = []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                created = item.get("created_utc")
+                if not isinstance(created, (int, float)) or isinstance(created, bool):
+                    continue
+                t = datetime.fromtimestamp(float(created), UTC)
+                if (since and t < since) or t > now:
+                    continue
+                if str(item.get("selftext") or "").strip().lower() in _REDDIT_REMOVED or item.get("removed_by_category"):
+                    continue
+                nc = item.get("num_comments")
+                pid = str(item.get("id") or "").strip()
+                if pid and isinstance(nc, int) and not isinstance(nc, bool) and nc > 0:
+                    sc = item.get("score") if isinstance(item.get("score"), int) else 0
+                    cands.append((nc, sc, pid))
+            cands.sort(reverse=True)
+            for _, _, pid in cands[:REDDIT_MAX_COMMENT_FETCH]:
+                try:
+                    comments_by_id[pid] = http.json(src, REDDIT_COMMENTS_API.format(id=pid), f"reddit-comments-{pid}.json")
+                except FetchError:
+                    pass
+        rd, n, trunc, removed = build_reddit(raw, since, now, comments_by_id)
     except (FetchError, KeyError, TypeError, ValueError) as e:
         return Part("reddit", None, _chk(title, "failed", f"失败：{e}；{http.summary(src)}"),
                     {"title": "Reddit（Arctic Shift）", "detail": detail + "本次取数失败，本期省略。"}, links)
     st = "partial" if trunc else "ok"
-    meta = f"{http.summary(src)}；归档返回 {n} 条，窗口内 {len(rd['posts'])} 篇" + ("；可能未覆盖全部" if trunc else "")
+    meta = (
+        f"{http.summary(src)}；归档返回 {n} 条，窗口内有效 {len(rd['posts'])} 篇"
+        + (f"（已过滤删帖 {removed} 篇）" if removed else "")
+        + ("；可能未覆盖全部" if trunc else "")
+    )
     return Part("reddit", rd, _chk(title, st, meta), {"title": "Reddit（Arctic Shift）", "detail": detail}, links,
                 facts={"reddit": rd})
 

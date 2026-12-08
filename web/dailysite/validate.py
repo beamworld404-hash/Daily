@@ -269,6 +269,14 @@ def validate_report(data: Any, filename_date: str | None = None) -> list[str]:
             v.url(post, "url", pp)
             v.get(post, "author", pp, str)
             v.get(post, "comments", pp, int, required=False)
+            v.get(post, "score", pp, int, required=False)
+            v.get(post, "kind", pp, str, required=False)
+            v.get(post, "excerpt", pp, str, required=False)
+            tc = v.get(post, "top_comment", pp, dict, required=False)
+            if tc is not None:
+                v.get(tc, "author", f"{pp}.top_comment", str)
+                v.get(tc, "score", f"{pp}.top_comment", int, required=False)
+                v.get(tc, "excerpt", f"{pp}.top_comment", str)
 
     gh = v.get(data, "github", r, dict, required=False)
     if gh is not None:

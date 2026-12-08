@@ -79,6 +79,20 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
                 "permalink": "/r/Monad/comments/1/new/",
                 "created_utc": T1112 + 3 * 3600 + 47 * 60 + 37,  # 2026-11-12 03:47:37 UTC（窗口内）
                 "num_comments": 4,
+                "score": 12,
+                "domain": "v.redd.it",
+                "is_video": True,
+                "selftext": "Monad just published a **deep dive** on [quantum safety](https://example.com). Give it time!",
+            },
+            {
+                "id": "3",
+                "title": "Spam removed",
+                "author": "spammer",
+                "permalink": "/r/Monad/comments/3/spam/",
+                "created_utc": T1112 + 4 * 3600,
+                "num_comments": 0,
+                "score": 0,
+                "selftext": "[removed]",
             },
             {
                 "id": "2",
@@ -87,7 +101,16 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
                 "permalink": "/r/Monad/comments/2/old/",
                 "created_utc": T1112 - 6 * 3600,  # 2026-11-11 18:00 UTC（窗口前）
                 "num_comments": 1,
+                "score": 3,
+                "selftext": "Earlier discussion.",
             },
+        ]
+    }
+    arctic_comments_1 = {
+        "data": [
+            {"author": "AutoModerator", "score": 99, "body": "Reminder to follow rules."},
+            {"author": "carol", "score": 5, "body": "Solid engineering work, much clearer than the usual hype https://i.redd.it/x.png"},
+            {"author": "dave", "score": 1, "body": "First!"},
         ]
     }
     return {
@@ -131,6 +154,7 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
             {"chain": "solana", "display_name": "Solana", "through": "2026-11-11", "latest": {"dex_volume_usd": 3.1e9, "active_wallets": 964718}},
             {"chain": "elysium", "display_name": "Elysium", "through": "2026-11-12", "latest": {"dex_volume_usd": 6.2e7, "active_wallets": 45980}}]},
         fr.REDDIT_API: arctic_posts,
+        fr.REDDIT_COMMENTS_API.format(id="1"): arctic_comments_1,
         f"{fr.GH_API}/orgs/{fr.GH_ORG}/repos?per_page=100&type=public": [
             {"name": "games", "html_url": "https://github.com/rarefriends/games", "private": False,
              "created_at": "2026-10-16T20:00:18Z", "pushed_at": "2026-10-26T06:50:36Z"}],
@@ -319,10 +343,18 @@ class FetchReportTests(unittest.TestCase):
     def test_reddit_window_and_github_quiet(self):
         rep, _ = self.build()
         posts = rep["reddit"]["posts"]
-        self.assertEqual([p["title"] for p in posts], ["New & shiny"])  # 11-12 08:33 北京时间之前的帖子不算
-        self.assertEqual(posts[0]["author"], "u/alice")
-        self.assertEqual(posts[0]["comments"], 4)
-        self.assertEqual(posts[0]["url"], "https://www.reddit.com/r/Monad/comments/1/new/")
+        self.assertEqual([p["title"] for p in posts], ["New & shiny"])  # 窗口前旧帖与 [removed] 删帖均被过滤
+        p0 = posts[0]
+        self.assertEqual(p0["author"], "u/alice")
+        self.assertEqual(p0["comments"], 4)
+        self.assertEqual(p0["score"], 12)
+        self.assertEqual(p0["kind"], "视频")
+        self.assertEqual(p0["excerpt"], "Monad just published a deep dive on quantum safety. Give it time!")
+        self.assertEqual(p0["top_comment"]["author"], "u/carol")  # 跳过 AutoModerator，取最高赞真人热评
+        self.assertEqual(p0["top_comment"]["score"], 5)
+        self.assertNotIn("https://", p0["top_comment"]["excerpt"])
+        self.assertEqual(p0["url"], "https://www.reddit.com/r/Monad/comments/1/new/")
+        self.assertIn("围绕「New & shiny」展开", rep["reddit"]["summary"])
         self.assertFalse(rep["github"]["updated"])
         self.assertIn("暂无新更新", rep["github"]["text"])
 
