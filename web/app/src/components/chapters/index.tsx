@@ -60,11 +60,28 @@ const CHAIN_COLORS: Record<string, string> = {
  * 协议 / 机器人 / 发射台图标：引用 DefiLlama 图标（https://icons.llamao.fi/icons/protocols/{slug}?w=48&h=48）。
  */
 const BOT_SLUGS: Record<string, string> = { "pumpfun app": "pump.fun", terminal: "padre" };
-const PAD_SLUGS: Record<string, string> = { pumpfun: "pump.fun", letsbonk: "letsbonk.fun" };
+const PAD_SLUGS: Record<string, string> = {
+  pumpfun: "pump.fun",
+  letsbonk: "letsbonk.fun",
+  ponsfamily: "pons",
+  pons: "pons",
+  stonk: "stonkfun",
+  boop: "boop.fun",
+  flap: "flap-sh",
+};
 function llamaIconUrl(name: string, slugs: Record<string, string> = {}): string | undefined {
   const key = name.trim().toLowerCase();
   const slug = slugs[key] ?? key.replace(/\s+/g, "-");
   return /^[a-z0-9.-]+$/.test(slug) ? `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48` : undefined;
+}
+
+/** DexScreener 代币图标：优先使用 JSON 里记录的 icon，历史期缺省时回退到 DexScreener 官方链+地址图床 */
+function tokenIconUrl(t: { icon?: string; chain?: string; address?: string }): string | undefined {
+  if (t.icon) return t.icon;
+  if (t.chain && t.address && /^[a-z0-9-]+$/i.test(t.chain) && /^[a-z0-9]+$/i.test(t.address)) {
+    return `https://dd.dexscreener.com/ds-data/tokens/${t.chain.toLowerCase()}/${t.address}.png`;
+  }
+  return undefined;
 }
 
 /** TehcScreener 发射台名形如「solana / pumpfun」：拆出链与发射台名 */
@@ -363,7 +380,7 @@ function ecosystemChapter(r: Report): Chapter | null {
     };
   });
 
-  const chainList = chains?.rows ?? [];
+  const chainList = chains?.rows.slice(0, 5) ?? [];
   const chainMax = chainList[0]?.dex_volume_usd || 1;
   const dateCounts = new Map<string, number>();
   for (const c of chainList) if (c.date) dateCounts.set(c.date, (dateCounts.get(c.date) ?? 0) + 1);
@@ -465,7 +482,7 @@ function ecosystemChapter(r: Report): Chapter | null {
                   majorChainDate ? ` · 截至 ${mmdd(majorChainDate)}` : ""
                 }）`}
               >
-                <HorizontalBarChart title="公链 DEX 成交额（Chains）" meta="按 24h 成交额排序" rows={chainRows} />
+                <HorizontalBarChart title={`公链 DEX 成交额（Chains Top ${chainRows.length}）`} meta="按 24h 成交额排序" rows={chainRows} />
               </Figure>
             ) : null}
           </>
@@ -523,11 +540,11 @@ function tokenBoardChapter(
     fetched_at: string;
     caption?: string;
     changes?: string;
-    tokens: (ListedToken & { dex?: string; pair_created_at?: string })[];
+    tokens: (ListedToken & { address?: string; dex?: string; pair_created_at?: string })[];
     method?: string;
   },
 ): Chapter | null {
-  const tokens = board.tokens.filter((t) => !isMainstreamSymbol(t.symbol));
+  const tokens = board.tokens.filter((t) => !isMainstreamSymbol(t.symbol)).slice(0, 5);
   if (!tokens.length) return null;
   const filteredOut = board.tokens.length - tokens.length;
 
@@ -546,7 +563,7 @@ function tokenBoardChapter(
       .filter(Boolean)
       .join(" · "),
     iconSymbol: t.symbol,
-    iconSrc: t.icon,
+    iconSrc: tokenIconUrl(t),
     badge: shortChain(t.chain) ?? (!allNew && t.status ? t.status : undefined),
     ratio: t.volume_24h_usd / maxVol,
     color: orangeRamp[Math.min(i, orangeRamp.length - 1)],
