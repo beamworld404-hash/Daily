@@ -639,10 +639,45 @@ def part_github(http: Http, since: datetime | None) -> Part:
 
 # ---- DexScreener（替代 Defined / Codex） ----
 
-DS_TITLE = f"DexScreener 最新代币资料 · 按 24h 成交额前 {DS_TOP}"
+DS_TITLE = f"DexScreener 最新代币资料 · 多链 24h 成交额前 {DS_TOP}"
 DS_URL_RE = re.compile(r"^https://dexscreener\.com/([a-z0-9-]+)/[A-Za-z0-9]+$")
 # 代币图标：项目方在 DexScreener 上传，接口给的是 DexScreener 自家图床地址；只收 https://*.dexscreener.com/…
 DS_ICON_RE = re.compile(r"^https://([a-z0-9-]+\.)*dexscreener\.com/[^\s\"'<>]+$")
+# 主流币 / 稳定币 / 封装原生资产符号（去前缀 $ 并大写后比对），不纳入新代币热门榜
+DS_MAINSTREAM_SYMBOLS = frozenset({
+    "BTC", "WBTC", "CBBTC", "TBTC", "BTCB", "FBTC", "LBTC", "BITCOIN",
+    "ETH", "WETH", "STETH", "WSTETH", "CBETH", "RETH", "WEETH", "EZETH", "METH", "ETHEREUM",
+    "SOL", "WSOL", "MSOL", "JITOSOL", "BSOL", "JUPSOL", "INF", "SOLANA",
+    "BNB", "WBNB", "SLISBNB",
+    "USDC", "USDT", "DAI", "USDE", "SUSDE", "USDS", "FDUSD", "TUSD", "BUSD", "PYUSD", "FRAX", "CRVUSD", "GHO", "EURC", "EURT", "USD1",
+    "XRP", "ADA", "DOGE", "TRX", "TON", "AVAX", "WAVAX", "LINK", "DOT", "MATIC", "WMATIC", "POL", "WPOL",
+    "LTC", "BCH", "UNI", "SUI", "APT", "ARB", "OP", "HYPE", "WHYPE", "MON", "WMON",
+    "NEAR", "ATOM", "XLM", "ETC", "ICP", "FIL", "AAVE", "MKR", "SHIB", "PEPE",
+})
+# 单链最多占几个名额（其余名额留给其他公链；若其他链合格标的不足，再回填）
+DS_MAX_PER_CHAIN = 2
+
+
+def is_mainstream_symbol(symbol: str) -> bool:
+    return symbol.strip().lstrip("$").upper() in DS_MAINSTREAM_SYMBOLS
+
+
+def pick_diverse_top(rows: list[dict], limit: int = DS_TOP, max_per_chain: int = DS_MAX_PER_CHAIN) -> list[dict]:
+    """按成交额降序挑选前 limit 个，优先限制单链最多 max_per_chain 个以覆盖多链；不足再回填。"""
+    picked: list[dict] = []
+    overflow: list[dict] = []
+    counts: dict[str, int] = {}
+    for r in rows:
+        chain = r["chain"]
+        if counts.get(chain, 0) < max_per_chain and len(picked) < limit:
+            picked.append(r)
+            counts[chain] = counts.get(chain, 0) + 1
+        else:
+            overflow.append(r)
+    if len(picked) < limit:
+        picked.extend(overflow[: limit - len(picked)])
+    picked.sort(key=lambda r: (-r["volume_24h_usd"], -r["liquidity_usd"]))
+    return picked
 
 
 def pick_pair(token: str, pairs: list[dict]) -> tuple[dict | None, str]:
@@ -671,7 +706,7 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         if isinstance(icon, str) and DS_ICON_RE.match(icon):
             icons[(c, a.lower())] = icon
     stats = {"profiles": len(profiles), "tokens": len(toks), "chains": len({c for c, _ in toks}),
-             "no_pair": 0, "no_liq": 0, "below": 0, "bad_url": 0, "no_vol": 0, "eligible": 0}
+             "no_pair": 0, "no_liq": 0, "below": 0, "bad_url": 0, "no_vol": 0, "mainstream": 0, "eligible": 0}
     rows = []
     for c, a in toks:
         if c in failed_chains:
@@ -693,8 +728,12 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         if liq < DS_MIN_LIQ or vol < DS_MIN_VOL:
             stats["below"] += 1
             continue
+        symbol = p["baseToken"].get("symbol") or a[:6]
+        if is_mainstream_symbol(symbol):
+            stats["mainstream"] += 1
+            continue
         row = {
-            "symbol": p["baseToken"].get("symbol") or a[:6],
+            "symbol": symbol,
             "chain": c,
             "url": url,
             "address": a,
@@ -710,7 +749,7 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         rows.append(row)
     stats["eligible"] = len(rows)
     rows.sort(key=lambda r: (-r["volume_24h_usd"], -r["liquidity_usd"]))
-    top = rows[:DS_TOP]
+    top = pick_diverse_top(rows, DS_TOP, DS_MAX_PER_CHAIN)
     if not top:
         return None, stats
 
@@ -741,7 +780,7 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         changes = "上一期没有同口径的 DexScreener 榜，本期不做对比。"
 
     skipped = []
-    for k, label in (("no_pair", "无以该代币为 base 的交易对"), ("no_liq", "接口未给流动性（如仍在联合曲线上）"),
+    for k, label in (("mainstream", "主流币 / 稳定币已过滤"), ("no_pair", "无以该代币为 base 的交易对"), ("no_liq", "接口未给流动性（如仍在联合曲线上）"),
                      ("no_vol", "接口未给 24h 成交额"), ("bad_url", "链接不是 dexscreener.com 同链页面"),
                      ("below", f"流动性或 24h 成交额低于 {usd(DS_MIN_LIQ)}")):
         if stats[k]:
@@ -754,14 +793,15 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         "fetched_at": fetched_txt,
         "caption": ("取自 DexScreener 官方 API：GET /token-profiles/latest/v1 返回的最新代币资料（token profiles）列表，"
                     "按资料时间给出，不是「新池」榜，也不按热度排序；再用 GET /tokens/v1/{chainId}/{地址} 取交易对数据，"
-                    f"按 24h 成交额排序取前 {DS_TOP}。与旧 Defined / Codex「≤24h 新池 · trendingScore4」榜口径不同，"
+                    f"过滤主流币与稳定币后按 24h 成交额多链均衡取前 {DS_TOP}（单链优先最多 {DS_MAX_PER_CHAIN} 个）。"
+                    "与旧 Defined / Codex「≤24h 新池 · trendingScore4」榜口径不同，"
                     "不能与之直接比较。上榜不代表项目质量或安全，非交易建议。"),
         "changes": changes,
         "tokens": top,
         "method": (f"本次资料列表共 {stats['profiles']} 条，去重后 {stats['tokens']} 个代币，分布在 {stats['chains']} 条链；"
                    f"按链分批（每批 ≤{DS_BATCH} 个地址）请求 /tokens/v1。每个代币只取它作为 baseToken 的交易对中 "
-                   f"liquidity.usd 最高的一个；要求流动性 ≥{usd(DS_MIN_LIQ)}、volume.h24 ≥{usd(DS_MIN_VOL)}，"
-                   f"按 volume.h24 降序、同额按流动性降序。符合条件 {stats['eligible']} 个"
+                   f"liquidity.usd 最高的一个；过滤主流币/稳定币，要求流动性 ≥{usd(DS_MIN_LIQ)}、volume.h24 ≥{usd(DS_MIN_VOL)}，"
+                   f"按 volume.h24 降序（同额按流动性降序），优先单链最多取 {DS_MAX_PER_CHAIN} 个以覆盖多链（不足再回填）。符合条件 {stats['eligible']} 个"
                    + (f"；未入选：{'；'.join(skipped)}" if skipped else "")
                    + f"。金额为抓取时刻 {fetched_txt}接口返回值。链接为接口返回的交易对页面 url（已核对为 https://dexscreener.com/{{链}}/… 且链一致）。"
                    "未调用 Defined / Codex，未爬网页。项目资料描述由项目方自行提交，未经核实，故不写叙述。"

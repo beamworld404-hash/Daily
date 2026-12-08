@@ -235,6 +235,44 @@ class FetchReportTests(unittest.TestCase):
         self.assertIn("掉出 BBB", ds["changes"])
         self.assertIn("同口径榜", ds["changes"])
 
+    def test_dexscreener_filters_mainstream_and_diversifies_chains(self):
+        # 5 个高成交 Solana 币（含 2 个主流币 WBTC/BTC）+ Base 2 个 + BSC 1 个
+        # 预期：WBTC/BTC/WETH/USDC 被过滤，且 Solana 最多占 2 个名额，其余由 Base/BSC 补足
+        profiles = [
+            {"chainId": "solana", "tokenAddress": "S1pump"},
+            {"chainId": "solana", "tokenAddress": "S2pump"},
+            {"chainId": "solana", "tokenAddress": "S3pump"},
+            {"chainId": "solana", "tokenAddress": "S4pump"},
+            {"chainId": "solana", "tokenAddress": "S5pump"},
+            {"chainId": "base", "tokenAddress": "0xB1"},
+            {"chainId": "base", "tokenAddress": "0xB2"},
+            {"chainId": "base", "tokenAddress": "0xB3"},
+            {"chainId": "bsc", "tokenAddress": "0xC1"},
+        ]
+        pairs = {
+            "solana": [
+                pair("solana", "S1pump", "PS1", "WBTC", 40000, 2_000_000),  # 主流币过滤
+                pair("solana", "S2pump", "PS2", "SOLA", 30000, 1_500_000),
+                pair("solana", "S3pump", "PS3", "SOLB", 25000, 1_200_000),
+                pair("solana", "S4pump", "PS4", "SOLC", 20000, 1_100_000),  # 超过单链上限 2
+                pair("solana", "S5pump", "PS5", "$BTC", 50000, 900_000),   # 带 $ 主流币过滤
+            ],
+            "base": [
+                pair("base", "0xB1", "0xPB1", "WETH", 80000, 950_000),     # 主流币过滤
+                pair("base", "0xB2", "0xPB2", "BASE1", 30000, 600_000),
+                pair("base", "0xB3", "0xPB3", "BASE2", 20000, 400_000),
+            ],
+            "bsc": [
+                pair("bsc", "0xC1", "0xPC1", "BSC1", 25000, 500_000),
+            ],
+        }
+        ds, stats = fr.build_dexscreener(profiles, pairs, datetime(2026, 12, 7, tzinfo=timezone.utc), None, [])
+        self.assertEqual(stats["mainstream"], 3)
+        self.assertEqual([t["symbol"] for t in ds["tokens"]], ["SOLA", "SOLB", "BASE1", "BSC1", "BASE2"])
+        sol_count = sum(1 for t in ds["tokens"] if t["chain"] == "solana")
+        self.assertEqual(sol_count, 2)
+        self.assertIn("主流币 / 稳定币已过滤 3 个", ds["method"])
+
     def test_failed_source_is_marked_and_section_omitted(self):
         rep, _ = self.build(fail={fr.DS_API, fr.TEHC})
         self.assertNotIn("dexscreener", rep)
