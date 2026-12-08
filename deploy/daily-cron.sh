@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# 日报自动发布的定时入口（用户 crontab 每天 09:15–10:30 每 15 分钟调用一次，见 deploy/crontab.txt）。
+# 日报自动发布的定时入口（用户 crontab 每天 20:15–21:30 每 15 分钟调用一次，见 deploy/crontab.txt）。
 #
 # 用法：bash deploy/daily-cron.sh [--date YYYY-MM-DD] [--final]
 #   --date   检查哪一期（默认今天，上海时间）
-#   --final  最后一次检查（10:30 那一档）：仍没有数据就记为失败「今日数据未送达」
-#            不带此参数时，当前时间 ≥ 10:30 也按最后一次处理
+#   --final  最后一次检查（21:30 那一档）：仍没有数据就记为失败「今日数据未送达」
+#            不带此参数时，当前时间 ≥ 21:30 也按最后一次处理
 #
 # 每次调用只检查一次就退出，不常驻、不循环等待：
 #   - 状态已是 done 且 incoming 文件没变        → 直接退出
 #   - incoming 有 <date>.json                    → 调 apply-report.sh 发布（幂等）
 #   - incoming 没有，但仓库里已有这一期           → 调 apply-report.sh 确认已发布（幂等，通常秒退）
-#   - 都没有：10:30 之前记 waiting；10:30 起记 failed「今日数据未送达」
+#   - 都没有：21:30 之前记 waiting；21:30 起记 failed「今日数据未送达」
 # 本脚本不会生成、补写任何数据。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib-daily.sh"
@@ -26,8 +26,8 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 DATE="${DATE:-$(today_sh)}"
-# DAILY_FAKE_HHMM 仅供测试覆盖当前时刻（如 0915）
-if (( 10#${DAILY_FAKE_HHMM:-$(date +%H%M)} >= 1030 )); then FINAL=1; fi
+# DAILY_FAKE_HHMM 仅供测试覆盖当前时刻（如 2015）
+if (( 10#${DAILY_FAKE_HHMM:-$(date +%H%M)} >= 2130 )); then FINAL=1; fi
 
 mkdir -p "$DAILY_LOGS"
 LOG="$(log_file "$DATE")"
@@ -62,6 +62,6 @@ if [[ $FINAL -eq 1 ]]; then
   status_write "$DATE" state=failed "reason=$reason" "input=$IN"
   exit 1
 fi
-reason="等待数据：$DAILY_INCOMING 下还没有 $DATE.json（10:30 截止）"
+reason="等待数据：$DAILY_INCOMING 下还没有 $DATE.json（21:30 截止）"
 say "$reason"
 status_write "$DATE" state=waiting "reason=$reason" "input=$IN"
