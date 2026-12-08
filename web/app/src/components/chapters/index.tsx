@@ -21,6 +21,7 @@ export type Chapter = {
   id: string;
   title: string;
   desc: string;
+  dateLabel?: string;
   pill?: string;
   lead?: ReactNode;
   sections: Section[];
@@ -129,6 +130,7 @@ function sentiment(r: Report): Chapter | null {
     id: "sentiment",
     title: "市场情绪",
     desc: `Fear & Greed ${fng.latest.value}（${fng.latest.class_zh}）`,
+    dateLabel: `UTC ${mmdd(fng.latest.date)}`,
     sections: [
       {
         id: "fng",
@@ -190,6 +192,7 @@ function revenueChapter(r: Report): Chapter | null {
     id: "onchain",
     title: "协议日收入",
     desc: rev.protocols.map((p) => `${p.name} ${usd(p.values[p.values.length - 1])}`).join(" · "),
+    dateLabel: `UTC ${mmdd(latestDate)} 结算`,
     sections: [
       {
         id: "revenue",
@@ -269,6 +272,7 @@ function trenchSection(r: Report): Chapter | null {
     id: "trench",
     title: "Trench 热度与分项",
     desc: `Trench ${tr.score}（${tr.label_zh ?? tr.label}）`,
+    dateLabel: `UTC ${mmdd(tr.date)} 结算`,
     sections: [
       {
         id: "trench",
@@ -404,6 +408,10 @@ function ecosystemChapter(r: Report): Chapter | null {
   const topPad = lpTop[0];
   const topPadShare = lp?.total?.volume_usd && topPad ? (topPad.volume_usd / lp.total.volume_usd) * 100 : null;
   const topChains = chainList.slice(0, 2);
+  const ecoDate =
+    majorChainDate ??
+    lp?.caption?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ??
+    bots?.caption?.match(/\d{4}-\d{2}-\d{2}/)?.[0];
 
   return {
     id: "ecosystem",
@@ -414,6 +422,7 @@ function ecosystemChapter(r: Report): Chapter | null {
     ]
       .filter(Boolean)
       .join(" · "),
+    dateLabel: ecoDate ? `UTC ${mmdd(ecoDate)} 结算` : undefined,
     sections: [
       {
         id: "eco",
@@ -572,11 +581,13 @@ function tokenBoardChapter(
   }));
 
   const narratives = tokens.filter((t) => t.narrative);
+  const fetchedShort = board.fetched_at.match(/\d{4}-(\d{2}-\d{2}\s+\d{2}:\d{2})/)?.[1];
 
   return {
     id,
     title,
     desc: `前 ${tokens.length}：${tokens.map((t) => t.symbol).join("、")}`,
+    dateLabel: fetchedShort ? `实时 ${fetchedShort}` : undefined,
     sections: [
       {
         id: "tokens",
@@ -642,6 +653,7 @@ function communityChapter(r: Report): Chapter | null {
     ]
       .filter(Boolean)
       .join(" · "),
+    dateLabel: r.issued_at.length >= 16 ? `至 ${r.issued_at.slice(5, 16)}` : undefined,
     sections: [
       {
         id: "community-body",
@@ -852,6 +864,79 @@ export function IssueFootnote({ report }: { report: Report }) {
         </div>
       </details>
     </footer>
+  );
+}
+
+/** 文章顶部导语：把情绪、协议收入、Trench 核心数自然串成一句，不堆砌各源错位日期（各节右标展示精确结算日） */
+export function ArticleLead({ report }: { report: Report }) {
+  const parts: ReactNode[] = [];
+  const fng = report.fng;
+  if (fng) {
+    const d = fng.previous ? fng.latest.value - fng.previous.value : null;
+    parts.push(
+      <span key="fng">
+        恐惧贪婪指数报{" "}
+        <span className={toneClass(fngTone(fng.latest.value))}>
+          {fng.latest.value}（{fng.latest.class_zh}）
+        </span>
+        {d !== null && d !== 0 ? (
+          <>
+            ，较前日 <span className={toneClass(dirTone(d))}>{moved(d, "点")}</span>
+          </>
+        ) : null}
+      </span>,
+    );
+  }
+  const rev = report.revenue;
+  if (rev?.protocols.length) {
+    parts.push(
+      <span key="rev">
+        最新已结算日协议收入{" "}
+        {rev.protocols.map((p, i) => {
+          const latest = p.values[p.values.length - 1];
+          return (
+            <span key={p.name}>
+              {i > 0 ? "、" : ""}
+              {p.name} <strong className="term">{usd(latest)}</strong>
+            </span>
+          );
+        })}
+      </span>,
+    );
+  }
+  const tr = report.tehc?.trench;
+  if (tr) {
+    const tone = trenchTone(tr.score, tr.label);
+    const hist = tr.history ?? [];
+    const prev = hist.length >= 2 ? hist[hist.length - 2] : undefined;
+    const diff = prev ? tr.score - prev.score : null;
+    parts.push(
+      <span key="trench">
+        Trench 链上热度{" "}
+        <span className={toneClass(tone)}>
+          {tr.score}（{tr.label_zh ?? tr.label}）
+        </span>
+        {diff !== null && diff !== 0 ? (
+          <>
+            ，较前日 <span className={toneClass(dirTone(diff))}>{moved(diff, "分")}</span>
+          </>
+        ) : null}
+      </span>,
+    );
+  }
+  if (!parts.length) {
+    return <Rich text={report.summary.replace(/；[^；。]*此前报道的读数已被数据源修订/g, "")} />;
+  }
+  return (
+    <>
+      {parts.map((node, i) => (
+        <span key={i}>
+          {i > 0 ? "；" : ""}
+          {node}
+        </span>
+      ))}
+      。
+    </>
   );
 }
 

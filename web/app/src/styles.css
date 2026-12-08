@@ -417,12 +417,27 @@ button {
   scroll-margin-top: 48px;
 }
 
+.section-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .section-subhead {
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
   color: var(--muted);
   scroll-margin-top: 48px;
+}
+
+.section-date {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .sub-title {

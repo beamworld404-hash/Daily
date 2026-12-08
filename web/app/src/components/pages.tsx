@@ -5,8 +5,7 @@ import { reports } from "@/lib/reports";
 import { anchorId, href } from "@/lib/route";
 import { activeAnchor, homeEntries, resolveTarget, tocItems } from "@/lib/toc";
 import { zhDay, zhWeekday } from "@/lib/format";
-import { Rich } from "@/lib/rich";
-import { chaptersOf, IssueFootnote } from "@/components/chapters";
+import { ArticleLead, chaptersOf, IssueFootnote } from "@/components/chapters";
 import { Mark, ThemeToggle } from "@/components/ui";
 
 /** 「12 月 7 日早报」 */
@@ -43,11 +42,6 @@ function groupByMonth<T extends { date: string }>(entries: T[]): { label: string
     map.set(key, list);
   }
   return [...map.entries()].map(([label, items]) => ({ label, items }));
-}
-
-/** 去掉导语里「此前报道的读数已被数据源修订」这类无实质变动的提示 */
-function cleanSummary(r: Report): string {
-  return r.summary.replace(/；[^；。]*此前报道的读数已被数据源修订/g, "");
 }
 
 /** 阅读线：标题顶端越过视口顶下方这么多像素，就算进入该章 */
@@ -195,19 +189,22 @@ export function IssuePage({
         <header className="article-head">
           <h1 className="article-title">{shortTitle(report)}</h1>
           <p className="article-meta">
-            {zhDay(report.date)} {zhWeekday(report.date)} · 关注清单日报
+            {zhDay(report.date)} {zhWeekday(report.date)} · 出报 {report.issued_at.slice(11)} CST · 各节右标为上游最新结算日
           </p>
           <p className="article-lead">
-            <Rich text={cleanSummary(report)} />
+            <ArticleLead report={report} />
           </p>
         </header>
 
         <div className="article-body">
           {chapters.map((c) => (
             <section key={c.id} className="article-section" aria-labelledby={anchorId(c.id)}>
-              <h2 className="section-subhead" id={anchorId(c.id)}>
-                {c.title}
-              </h2>
+              <div className="section-head-row">
+                <h2 className="section-subhead" id={anchorId(c.id)}>
+                  {c.title}
+                </h2>
+                {c.dateLabel ? <span className="section-date">{c.dateLabel}</span> : null}
+              </div>
               <div className="prose">
                 {c.lead}
                 {c.sections.map((s) => (
@@ -280,7 +277,7 @@ export function HomePage() {
             <span className="home-clock">CST · {zhDay(today)}</span>
           </div>
           <p className="home-desc">
-            关注清单日报。每天 08:40 自动整理市场情绪、协议收入、链上活跃与 DexScreener 新资料代币，像读一封晨报一样看完当日变化。
+            关注清单日报。每天 20:00 自动整理市场情绪、协议收入、链上活跃与 DexScreener 多链热门代币，像读一封日刊一样看完当日变化。
           </p>
         </header>
 
@@ -320,7 +317,7 @@ export function HomePage() {
         <footer className="home-footer">
           <hr className="footnote-rule" />
           <p className="footnote-text">
-            共 {entries.length} 期 · 每日 08:40 北京时间自动更新 · 数据来自 Alternative.me、DefiLlama、TehcScreener 与 DexScreener。
+            共 {entries.length} 期 · 每日 20:00 北京时间自动更新 · 数据来自 Alternative.me、DefiLlama、TehcScreener 与 DexScreener。
           </p>
         </footer>
       </main>
