@@ -43,6 +43,16 @@
   --t-cold: #1d4ed8;
   --t-hot: #c2410c;
 
+  /* 恐惧贪婪光谱刻度条色阶（浅色：低饱和纸面质感） */
+  --gauge-xfear: #e7b5b5;
+  --gauge-fear: #eec8a8;
+  --gauge-neutral: #e2e2df;
+  --gauge-greed: #b9dfc5;
+  --gauge-xgreed: #8fd0a8;
+  --gauge-prev-tick: #737373;
+  --gauge-dot-ring: #ffffff;
+  --gauge-dot-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+
   color-scheme: light;
 }
 
@@ -80,6 +90,16 @@
   --t-flat: #8a8a8a;
   --t-cold: #60a5fa;
   --t-hot: #fb923c;
+
+  /* 恐惧贪婪光谱刻度条色阶（深色：深底高辨识度低刺眼色阶） */
+  --gauge-xfear: #702929;
+  --gauge-fear: #753e1f;
+  --gauge-neutral: #2f2f2f;
+  --gauge-greed: #1f5434;
+  --gauge-xgreed: #246c41;
+  --gauge-prev-tick: #a3a3a3;
+  --gauge-dot-ring: #141414;
+  --gauge-dot-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 
   color-scheme: dark;
 }
@@ -352,29 +372,7 @@ button {
 .article {
   width: min(600px, 100% - 48px);
   margin: 0 auto;
-  padding: 92px 0 100px;
-}
-
-.article-back-row {
-  margin-bottom: 28px;
-}
-
-.back-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid var(--btn-border);
-  background: var(--surface);
-  color: var(--muted);
-  text-decoration: none;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.back-btn:hover {
-  color: var(--strong);
-  border-color: var(--line-strong);
+  padding: 84px 0 100px;
 }
 
 .article-head {
@@ -616,17 +614,11 @@ button {
   border-radius: 4px;
 }
 
-.gauge-seg-xfear { background: #fca5a5; }
-.gauge-seg-fear { background: #fdba74; }
-.gauge-seg-neutral { background: #e5e5e5; }
-.gauge-seg-greed { background: #86efac; }
-.gauge-seg-xgreed { background: #4ade80; }
-
-:root[data-theme="dark"] .gauge-seg-xfear { background: #7f1d1d; }
-:root[data-theme="dark"] .gauge-seg-fear { background: #7c2d12; }
-:root[data-theme="dark"] .gauge-seg-neutral { background: #333333; }
-:root[data-theme="dark"] .gauge-seg-greed { background: #14532d; }
-:root[data-theme="dark"] .gauge-seg-xgreed { background: #166534; }
+.gauge-seg-xfear { background: var(--gauge-xfear); }
+.gauge-seg-fear { background: var(--gauge-fear); }
+.gauge-seg-neutral { background: var(--gauge-neutral); }
+.gauge-seg-greed { background: var(--gauge-greed); }
+.gauge-seg-xgreed { background: var(--gauge-xgreed); }
 
 .gauge-prev-tick {
   position: absolute;
@@ -634,7 +626,7 @@ button {
   width: 2px;
   height: 16px;
   border-radius: 1px;
-  background: var(--faint);
+  background: var(--gauge-prev-tick);
   transform: translateX(-50%);
 }
 
@@ -645,9 +637,9 @@ button {
   height: 16px;
   border-radius: 999px;
   background: var(--t-xfear);
-  border: 2.5px solid var(--surface);
+  border: 2.5px solid var(--gauge-dot-ring);
   transform: translateX(-50%);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--gauge-dot-shadow);
 }
 
 .gauge-fear .gauge-dot { background: var(--t-fear); }
@@ -928,7 +920,7 @@ button {
 
 .hbar-row {
   display: grid;
-  grid-template-columns: minmax(116px, 136px) minmax(80px, 1fr) 70px 84px;
+  grid-template-columns: minmax(136px, 168px) minmax(80px, 1fr) 70px 84px;
   align-items: center;
   gap: 10px;
 }

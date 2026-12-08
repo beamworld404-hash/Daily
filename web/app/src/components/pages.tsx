@@ -58,7 +58,7 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 /**
  * 一期的文章阅读页（v3）：
  * - 600px 居中阅读列，安静灰标题 + 正文叙述 + 虚线画框图表 + 文末 96px 短线脚注；
- * - 顶部只留极简返回链接与右上角主题切换，无多余工具按钮；
+ * - 顶部只留右上角主题切换，无多余工具按钮；
  * - 右侧边缘微缩横线目录（Minimap TOC），悬停或点击浮出目录卡跳转。
  */
 export function IssuePage({
@@ -192,14 +192,6 @@ export function IssuePage({
       ) : null}
 
       <main className="article" id="main">
-        <div className="article-back-row">
-          <a className="back-btn" href={href.home()} aria-label="返回全部日报" title="全部日报">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M10 3L5 8L10 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </a>
-        </div>
-
         <header className="article-head">
           <h1 className="article-title">{shortTitle(report)}</h1>
           <p className="article-meta">

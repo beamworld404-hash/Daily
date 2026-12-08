@@ -475,6 +475,45 @@ function ecosystemChapter(r: Report): Chapter | null {
   };
 }
 
+/** 主流币 / 稳定币 / 封装原生资产符号（过滤后不纳入新代币热门榜） */
+const MAINSTREAM_SYMBOLS = new Set([
+  "BTC", "WBTC", "CBBTC", "TBTC", "BTCB", "FBTC", "LBTC", "BITCOIN",
+  "ETH", "WETH", "STETH", "WSTETH", "CBETH", "RETH", "WEETH", "EZETH", "METH", "ETHEREUM",
+  "SOL", "WSOL", "MSOL", "JITOSOL", "BSOL", "JUPSOL", "INF", "SOLANA",
+  "BNB", "WBNB", "SLISBNB",
+  "USDC", "USDT", "DAI", "USDE", "SUSDE", "USDS", "FDUSD", "TUSD", "BUSD", "PYUSD", "FRAX", "CRVUSD", "GHO", "EURC", "EURT", "USD1",
+  "XRP", "ADA", "DOGE", "TRX", "TON", "AVAX", "WAVAX", "LINK", "DOT", "MATIC", "WMATIC", "POL", "WPOL",
+  "LTC", "BCH", "UNI", "SUI", "APT", "ARB", "OP", "HYPE", "WHYPE", "MON", "WMON",
+  "NEAR", "ATOM", "XLM", "ETC", "ICP", "FIL", "AAVE", "MKR", "SHIB", "PEPE",
+]);
+
+function isMainstreamSymbol(symbol: string): boolean {
+  const norm = symbol.trim().replace(/^\$+/, "").toUpperCase();
+  return MAINSTREAM_SYMBOLS.has(norm);
+}
+
+const CHAIN_SHORT: Record<string, string> = {
+  solana: "SOL",
+  ethereum: "ETH",
+  base: "BASE",
+  bsc: "BSC",
+  arbitrum: "ARB",
+  optimism: "OP",
+  polygon: "POL",
+  avalanche: "AVAX",
+  sui: "SUI",
+  ton: "TON",
+  hyperevm: "HYPER",
+  elysium: "ELY",
+  robinhood: "RH",
+};
+
+function shortChain(chain?: string): string | undefined {
+  if (!chain) return undefined;
+  const k = chain.trim().toLowerCase();
+  return CHAIN_SHORT[k] ?? k.toUpperCase().slice(0, 6);
+}
+
 /** ── 代币榜水平条形图（DexScreener 与旧期 Defined 共用） ── */
 function tokenBoardChapter(
   id: "dexscreener" | "defined",
@@ -487,15 +526,19 @@ function tokenBoardChapter(
     tokens: (ListedToken & { dex?: string; pair_created_at?: string })[];
     method?: string;
   },
-): Chapter {
-  const maxVol = Math.max(...board.tokens.map((t) => t.volume_24h_usd), 1);
-  const orangeRamp = ["#ff5800", "#fb923c", "#fb923c", "#fdba74", "#fdba74"];
-  const allNew = board.tokens.length > 0 && board.tokens.every((t) => t.status === "新上");
-  const chains = [...new Set(board.tokens.map((t) => t.chain).filter(Boolean))];
-  const dexes = [...new Set(board.tokens.map((t) => t.dex).filter(Boolean))];
-  const top1 = board.tokens[0];
+): Chapter | null {
+  const tokens = board.tokens.filter((t) => !isMainstreamSymbol(t.symbol));
+  if (!tokens.length) return null;
+  const filteredOut = board.tokens.length - tokens.length;
 
-  const rows: BarRow[] = board.tokens.map((t, i) => ({
+  const maxVol = Math.max(...tokens.map((t) => t.volume_24h_usd), 1);
+  const orangeRamp = ["#ff5800", "#fb923c", "#fb923c", "#fdba74", "#fdba74"];
+  const allNew = tokens.length > 0 && tokens.every((t) => t.status === "新上");
+  const chains = [...new Set(tokens.map((t) => t.chain).filter(Boolean))];
+  const dexes = [...new Set(tokens.map((t) => t.dex).filter(Boolean))];
+  const top1 = tokens[0];
+
+  const rows: BarRow[] = tokens.map((t, i) => ({
     key: t.url,
     label: `${i + 1}  ${t.symbol}`,
     href: t.url,
@@ -504,19 +547,19 @@ function tokenBoardChapter(
       .join(" · "),
     iconSymbol: t.symbol,
     iconSrc: t.icon,
-    badge: !allNew && t.status ? t.status : undefined,
+    badge: shortChain(t.chain) ?? (!allNew && t.status ? t.status : undefined),
     ratio: t.volume_24h_usd / maxVol,
     color: orangeRamp[Math.min(i, orangeRamp.length - 1)],
     valueText: usd(t.volume_24h_usd),
     subText: `Liq ${usd(t.liquidity_usd)}`,
   }));
 
-  const narratives = board.tokens.filter((t) => t.narrative);
+  const narratives = tokens.filter((t) => t.narrative);
 
   return {
     id,
     title,
-    desc: `前 ${board.tokens.length}：${board.tokens.map((t) => t.symbol).join("、")}`,
+    desc: `前 ${tokens.length}：${tokens.map((t) => t.symbol).join("、")}`,
     sections: [
       {
         id: "tokens",
@@ -525,18 +568,18 @@ function tokenBoardChapter(
         body: (
           <>
             <p>
-              按 24h 成交额排名前 {board.tokens.length} 的代币
-              {chains.length === 1 ? `全部来自 ${chains[0]}` : chains.length > 1 ? `分布在 ${chains.join("、")}` : ""}
-              {dexes.length === 1 ? `（${dexes[0]}）` : ""}
+              已过滤主流币，按 24h 成交额列出 {tokens.length} 个热门新代币
+              {chains.length === 1 ? `（本期入榜均在 ${chains[0]}）` : chains.length > 1 ? `，覆盖 ${chains.join("、")} 等多链` : ""}
+              {dexes.length === 1 && chains.length === 1 ? ` · ${dexes[0]}` : ""}
               {allNew ? "，均为本期新上榜" : ""}
               {top1 ? `。榜首 ${top1.symbol} 成交额 ${usd(top1.volume_24h_usd)}，池子流动性 ${usd(top1.liquidity_usd)}` : ""}。
             </p>
             <Figure
-              caption={`${board.title}（${board.fetched_at}）· 右列标注池子流动性，非交易建议`}
+              caption={`${board.title}（${board.fetched_at}）· 已过滤主流币${filteredOut ? `（隐藏 ${filteredOut} 个）` : ""}，右列为池子流动性`}
             >
               <HorizontalBarChart
-                title={`24h 成交额前 ${board.tokens.length}${chains.length === 1 ? `（${chains[0]}${dexes.length === 1 ? ` · ${dexes[0]}` : ""}）` : ""}`}
-                meta={allNew ? "均为本期新上榜" : undefined}
+                title={`24h 成交额排行（多链，已去主流币）`}
+                meta={chains.length > 1 ? `覆盖 ${chains.length} 条链` : allNew ? "均为本期新上榜" : undefined}
                 rows={rows}
               />
               {narratives.length ? (
