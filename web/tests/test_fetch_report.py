@@ -70,15 +70,26 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
     rh = [pair(c, a, p, s, l, v) for c, a, p, s, l, v in toks if c == "robinhood"]
     # 同一代币第二个交易对，流动性更低，不应被选中
     sol.append(pair("solana", "AAAApump", "PAIRA2", "AAA", 100, 9_999_999))
-    rss = (
-        '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">'
-        "<updated>2026-11-13T00:40:00+00:00</updated>"
-        "<entry><author><name>/u/alice</name></author><title>New &amp; shiny</title>"
-        '<link href="https://www.reddit.com/r/Monad/comments/1/new/"/><updated>2026-11-12T03:47:37+00:00</updated></entry>'
-        "<entry><author><name>/u/bob</name></author><title>Old post</title>"
-        '<link href="https://www.reddit.com/r/Monad/comments/2/old/"/><updated>2026-11-11T18:00:42+00:00</updated></entry>'
-        "</feed>"
-    )
+    arctic_posts = {
+        "data": [
+            {
+                "id": "1",
+                "title": "New &amp; shiny",
+                "author": "alice",
+                "permalink": "/r/Monad/comments/1/new/",
+                "created_utc": T1112 + 3 * 3600 + 47 * 60 + 37,  # 2026-11-12 03:47:37 UTC（窗口内）
+                "num_comments": 4,
+            },
+            {
+                "id": "2",
+                "title": "Old post",
+                "author": "bob",
+                "permalink": "/r/Monad/comments/2/old/",
+                "created_utc": T1112 - 6 * 3600,  # 2026-11-11 18:00 UTC（窗口前）
+                "num_comments": 1,
+            },
+        ]
+    }
     return {
         fr.FNG_URL: {"data": [
             {"value": "28", "value_classification": "Fear", "timestamp": str(T1112)},
@@ -119,7 +130,7 @@ def payloads(fomo_1110: float = 299969) -> dict[str, object]:
         fr.TEHC + "/chains": {"chains": [
             {"chain": "solana", "display_name": "Solana", "through": "2026-11-11", "latest": {"dex_volume_usd": 3.1e9, "active_wallets": 964718}},
             {"chain": "elysium", "display_name": "Elysium", "through": "2026-11-12", "latest": {"dex_volume_usd": 6.2e7, "active_wallets": 45980}}]},
-        fr.REDDIT_RSS: rss.encode(),
+        fr.REDDIT_API: arctic_posts,
         f"{fr.GH_API}/orgs/{fr.GH_ORG}/repos?per_page=100&type=public": [
             {"name": "games", "html_url": "https://github.com/rarefriends/games", "private": False,
              "created_at": "2026-10-16T20:00:18Z", "pushed_at": "2026-10-26T06:50:36Z"}],
@@ -309,7 +320,9 @@ class FetchReportTests(unittest.TestCase):
         rep, _ = self.build()
         posts = rep["reddit"]["posts"]
         self.assertEqual([p["title"] for p in posts], ["New & shiny"])  # 11-12 08:33 北京时间之前的帖子不算
-        self.assertIsNone(posts[0]["comments"])
+        self.assertEqual(posts[0]["author"], "u/alice")
+        self.assertEqual(posts[0]["comments"], 4)
+        self.assertEqual(posts[0]["url"], "https://www.reddit.com/r/Monad/comments/1/new/")
         self.assertFalse(rep["github"]["updated"])
         self.assertIn("暂无新更新", rep["github"]["text"])
 

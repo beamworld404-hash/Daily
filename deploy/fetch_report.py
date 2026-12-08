@@ -8,9 +8,10 @@
   python3 deploy/fetch_report.py --dry-run --date 2026-11-13   # 演练某一期（数据仍是此刻快照）
   python3 deploy/fetch_report.py --force         # incoming / 仓库里已有当天文件时仍重抓（内容相同则不改写）
 
-数据源（全部是公开、无需密钥的官方接口）：
-  Alternative.me 恐惧贪婪、DefiLlama dailyRevenue（gmgn / fomo）、TehcScreener /api/v1、
-  Reddit r/Monad 新帖 Atom RSS、GitHub 未登录 REST（rarefriends）、DexScreener 官方 API。
+数据源（全部是公开、无需密钥的官方或社区归档接口）：
+  Alternative.me 恐惧贪婪、CoinMarketCap 山寨季/BTC.D、DefiLlama dailyRevenue（gmgn / fomo）、
+  TehcScreener /api/v1、Arctic Shift（r/Monad 公开归档镜像）、GitHub 未登录 REST（rarefriends）、
+  DexScreener 官方 API。
 不抓 X（本机没有关注时间线连接器）：不写 x_digest，methods 里标 skipped。
 
 原则：只写本次实际取到的数字和事实。某个源失败 → methods 标 failed / partial，对应章节省略；
@@ -32,7 +33,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -61,7 +61,7 @@ ROTATION_DAYS = 90
 LLAMA_URL = "https://api.llama.fi/summary/fees/{slug}?dataType=dailyRevenue"
 LLAMA_PROTOCOLS = [("FOMO", "fomo"), ("GMGN", "gmgn")]  # 展示顺序与 11-12 期一致
 TEHC = "https://tehcscreener.com/api/v1"
-REDDIT_RSS = "https://www.reddit.com/r/Monad/new/.rss"
+REDDIT_API = "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Monad&limit=25&sort=desc"
 GH_ORG = "rarefriends"
 GH_API = "https://api.github.com"
 DS_API = "https://api.dexscreener.com"
@@ -627,65 +627,74 @@ def part_tehc(http: Http, prev: dict | None, revenue: dict | None) -> Part:
                 links, notices, facts={"tehc": tehc, "trench_revised": revised})
 
 
-# ---- Reddit ----
-
-ATOM = "{http://www.w3.org/2005/Atom}"
+# ---- Reddit（通过 Arctic Shift 公开归档镜像；Reddit 已于 2026-11-13 下线公开 RSS） ----
 
 
-def build_reddit(xml_bytes: bytes, since: datetime | None, until: datetime) -> tuple[dict, int, bool]:
-    root = ET.fromstring(xml_bytes)
-    entries = root.findall(f"{ATOM}entry")
+def build_reddit(payload: dict, since: datetime | None, until: datetime) -> tuple[dict, int, bool]:
+    rows = payload.get("data")
+    if not isinstance(rows, list):
+        raise FetchError("Arctic Shift 返回缺少 data 列表")
     posts = []
-    for e in entries:
-        upd = e.findtext(f"{ATOM}updated") or ""
-        try:
-            t = datetime.fromisoformat(upd)
-        except ValueError:
+    for item in rows:
+        if not isinstance(item, dict):
             continue
+        created = item.get("created_utc")
+        if not isinstance(created, (int, float)) or isinstance(created, bool):
+            continue
+        t = datetime.fromtimestamp(float(created), UTC)
         if since and t < since:
             continue
         if t > until:
             continue
-        link = e.find(f"{ATOM}link")
-        posts.append({
-            "title": html.unescape(e.findtext(f"{ATOM}title") or "").strip(),
-            "url": link.get("href") if link is not None else "",
-            "author": (e.findtext(f"{ATOM}author/{ATOM}name") or "").strip(),
-            "comments": None,
-        })
-    posts = [p for p in posts if p["title"] and p["url"].startswith("https://") and p["author"]]
-    # RSS 只返回最新若干条；如果全部条目都在窗口内，可能有更早的新帖没进 RSS
-    maybe_truncated = bool(entries) and since is not None and len(posts) == len(entries)
+        title = html.unescape(str(item.get("title") or "")).strip()
+        perm = str(item.get("permalink") or "").strip()
+        pid = str(item.get("id") or "").strip()
+        if perm.startswith("/"):
+            url = f"https://www.reddit.com{perm}"
+        elif perm.startswith("https://www.reddit.com/"):
+            url = perm
+        elif pid:
+            url = f"https://www.reddit.com/r/Monad/comments/{pid}/"
+        else:
+            url = ""
+        raw_author = str(item.get("author") or "").strip()
+        author = raw_author if not raw_author or raw_author.startswith(("/u/", "u/")) else f"u/{raw_author}"
+        num_comments = item.get("num_comments")
+        comments = int(num_comments) if isinstance(num_comments, int) and not isinstance(num_comments, bool) and num_comments >= 0 else None
+        if title and url.startswith("https://") and author:
+            posts.append({"title": title, "url": url, "author": author, "comments": comments})
+    maybe_truncated = bool(rows) and since is not None and len(posts) == len(rows)
     since_txt = f"{sh_str(since, seconds=False)}（北京时间）" if since else "（无上一期）"
     if posts:
-        summary = f"新帖 RSS 中按条目更新时间自 {since_txt}起有 {len(posts)} 篇新帖，下面列出标题与作者，不做内容概括。"
+        summary = f"Arctic Shift 归档中自 {since_txt}起有 {len(posts)} 篇新帖，下面列出标题、作者与评论数，不做内容概括。"
     else:
-        summary = f"新帖 RSS 中自 {since_txt}起没有新条目。这只代表新帖 RSS 为空，不等于没有讨论。"
-    note = "本次未取评论 RSS，评论数记为 --。这是论坛讨论，不是行情判断。"
+        summary = f"Arctic Shift 归档中自 {since_txt}起没有新帖。这只代表归档窗口内为空，不等于没有讨论。"
+    note = "数据来自社区归档镜像 Arctic Shift（Reddit 已于 2026-11-13 下线公开 RSS）。这是论坛讨论，不是行情判断。"
     if maybe_truncated:
-        note = f"RSS 本次返回的 {len(entries)} 条全部在窗口内，更早的新帖可能未列出。" + note
+        note = f"本次返回的 {len(rows)} 条全部在窗口内，更早的新帖可能未列出。" + note
     return ({"subreddit": "r/Monad", "url": "https://www.reddit.com/r/Monad/", "since": since_txt,
-             "summary": summary, "note": note, "posts": posts}, len(entries), maybe_truncated)
+             "summary": summary, "note": note, "posts": posts}, len(rows), maybe_truncated)
 
 
 def part_reddit(http: Http, since: datetime | None, now: datetime) -> Part:
     src = "reddit"
-    title = "r/Monad 新帖 RSS"
-    detail = "只用官方新帖 Atom RSS（/r/Monad/new/.rss），按条目更新时间筛选。不取评论 RSS，评论数写 --。无新帖只指新帖 RSS 为空，不等于无讨论。"
-    links = [{"title": "r/Monad", "site": "Reddit", "url": "https://www.reddit.com/r/Monad/"}]
+    title = "r/Monad 新帖（Arctic Shift）"
+    detail = ("Reddit 已于 2026-11-13 下线公开 RSS，改用公开免密钥社区归档接口 Arctic Shift"
+              "（arctic-shift.photon-reddit.com/api/posts/search?subreddit=Monad&limit=25&sort=desc）按发帖时间筛选，"
+              "直接返回评论数。无新帖只指归档窗口内为空，不等于无讨论。")
+    links = [
+        {"title": "r/Monad", "site": "Reddit", "url": "https://www.reddit.com/r/Monad/"},
+        {"title": "Arctic Shift", "site": "photon-reddit.com", "url": "https://arctic-shift.photon-reddit.com/"},
+    ]
     try:
-        rd, n, trunc = build_reddit(http.get(src, REDDIT_RSS, "reddit-new.xml", accept="application/atom+xml"), since, now)
-    except (FetchError, ET.ParseError) as e:
+        rd, n, trunc = build_reddit(http.json(src, REDDIT_API, "reddit-new.json"), since, now)
+    except (FetchError, KeyError, TypeError, ValueError) as e:
         return Part("reddit", None, _chk(title, "failed", f"失败：{e}；{http.summary(src)}"),
-                    {"title": "Reddit", "detail": detail + "本次取数失败，本期省略。"}, links)
+                    {"title": "Reddit（Arctic Shift）", "detail": detail + "本次取数失败，本期省略。"}, links)
     st = "partial" if trunc else "ok"
-    meta = f"{http.summary(src)}；RSS 共 {n} 条，窗口内 {len(rd['posts'])} 篇" + ("；可能未覆盖全部" if trunc else "")
-    return Part("reddit", rd, _chk(title, st, meta), {"title": "Reddit", "detail": detail}, links,
+    meta = f"{http.summary(src)}；归档返回 {n} 条，窗口内 {len(rd['posts'])} 篇" + ("；可能未覆盖全部" if trunc else "")
+    return Part("reddit", rd, _chk(title, st, meta), {"title": "Reddit（Arctic Shift）", "detail": detail}, links,
                 facts={"reddit": rd})
-
-
-def reddit_comments_check() -> dict:
-    return _chk("r/Monad 评论 RSS", "skipped", "本次未请求，避免为补评论数增加抓取；评论数记为 --")
 
 
 # ---- GitHub ----
@@ -1028,7 +1037,7 @@ def compose(date: str, parts: dict[str, Part], prev: Prev, started: datetime, fi
     rd, gh = parts["reddit"].data, parts["github"].data
     comm = []
     if rd:
-        comm.append(f"r/Monad 新帖 RSS 本窗口有 {len(rd['posts'])} 篇新帖" if rd["posts"] else "r/Monad 新帖 RSS 本窗口无新帖")
+        comm.append(f"r/Monad 本窗口有 {len(rd['posts'])} 篇新帖" if rd["posts"] else "r/Monad 本窗口无新帖")
     if gh:
         comm.append(f"{GH_ORG} 公开仓库与 PR {'有更新' if gh['updated'] else '暂无新更新'}")
     if comm:
@@ -1062,12 +1071,12 @@ def compose(date: str, parts: dict[str, Part], prev: Prev, started: datetime, fi
         {"label": "新请求", "value": f"公开 HTTP 请求 {reqs} 次，{ok} 次 200"
          + ("；非 200：" + "；".join(f"{k} ×{v}" if v > 1 else k for k, v in _count(f"{r.source} {r.error}" for r in bad).items())
             + "（429 / 5xx / 网络错误会重试，结果见下方各项）" if bad else "")
-         + "。未使用任何密钥；未请求评论 RSS；未读取 X。"},
+         + "。未使用任何密钥；未读取 X。"},
     ]
     if raw_dir:
         props.append({"label": "原始响应", "value": f"本机仓库外 {raw_dir.name}（logs/runs 下）"})
 
-    checklist = [parts["reddit"].check, reddit_comments_check(), parts["github"].check, parts["revenue"].check,
+    checklist = [parts["reddit"].check, parts["github"].check, parts["revenue"].check,
                  parts["tehc"].check, parts["fng"].check, parts["rotation"].check, parts["dexscreener"].check, x_check()[0]]
     sources = [parts[k].source for k in ("reddit", "github", "revenue", "tehc", "fng", "rotation", "dexscreener")] + [x_check()[1]]
     links = [ln for k in ("reddit", "github", "revenue", "tehc", "fng", "rotation", "dexscreener") for ln in parts[k].links]
