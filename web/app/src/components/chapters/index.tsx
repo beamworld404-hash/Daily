@@ -6,7 +6,6 @@ import {
   Columns,
   Figure,
   HorizontalBarChart,
-  LinePlot,
   Note,
   Pill,
   RevenuePlot,
@@ -104,7 +103,7 @@ const TERM_EN: [string, string][] = [
 ];
 const termEn = (text: string) => TERM_EN.reduce((t, [zh, en]) => t.replaceAll(zh, en), text);
 
-/** ── 第 1 章：市场情绪与轮动（Fear & Greed 光谱刻度条 + 山寨季 / BTC.D 双折线图） ── */
+/** ── 第 1 章：市场情绪与轮动（Fear & Greed 光谱刻度条 + 同框极简两列轮动数字） ── */
 function altSeasonZh(v: number): string {
   if (v >= 75) return "山寨季";
   if (v <= 25) return "BTC 季";
@@ -136,53 +135,15 @@ function sentiment(r: Report): Chapter | null {
       。
     </p>
   ) : null;
-  const caption = fng
-    ? `${fng.source} 恐惧贪婪指数 · ${mmdd(fng.latest.date)} 读数 ${fng.latest.value} / 100${
-        fng.previous && d !== null ? `（前值 ${fng.previous.value}，${moved(d, "点")}）` : ""
-      }`
-    : undefined;
 
   const altDelta = alt?.previous ? alt.value - alt.previous.value : null;
-  const domAvg = dom?.history.length
-    ? dom.history.reduce((s, p) => s + p.value, 0) / dom.history.length
-    : null;
-  const rotIntro = hasRot ? (
-    <p>
-      资金轮动上，{rot?.source ?? "CoinMarketCap"}
-      {alt ? (
-        <>
-          {" "}
-          山寨季指数报{" "}
-          <span className={toneClass(alt.value >= 75 ? "up" : alt.value <= 25 ? "cold" : "mild")}>
-            {alt.value}（{altSeasonZh(alt.value)}）
-          </span>
-          {altDelta !== null && altDelta !== 0 ? (
-            <>
-              ，较前日 <span className={toneClass(dirTone(altDelta))}>{moved(altDelta, "点")}</span>
-            </>
-          ) : null}
-        </>
-      ) : null}
-      {alt && dom ? "；" : " "}
-      {dom ? (
-        <>
-          BTC 市占率报 <strong className="term">{dom.value.toFixed(2)}%</strong>
-          {dom.change_30d !== undefined ? (
-            <>
-              ，近 30 日{" "}
-              <span className={toneClass(dirTone(dom.change_30d))}>
-                {dom.change_30d >= 0 ? "上升" : "下降"} {Math.abs(dom.change_30d).toFixed(2)} 个百分点
-              </span>
-            </>
-          ) : null}
-        </>
-      ) : null}
-      。
-    </p>
-  ) : null;
-
-  const rotDays = Math.max(alt?.history.length ?? 0, dom?.history.length ?? 0);
   const dateStr = fng?.latest.date ?? alt?.date ?? dom?.date;
+  const caption = [
+    fng ? `${fng.source} 恐惧贪婪指数（${mmdd(fng.latest.date)}）` : null,
+    hasRot ? `${rot?.source ?? "CoinMarketCap"} 山寨季与 BTC 市占率` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return {
     id: "sentiment",
@@ -203,57 +164,56 @@ function sentiment(r: Report): Chapter | null {
         body: (
           <>
             {intro}
-            {fng ? (
-              <Figure caption={caption}>
+            <Figure caption={caption}>
+              {fng ? (
                 <SentimentGauge value={fng.latest.value} labelZh={fng.latest.class_zh} previous={fng.previous} />
-              </Figure>
-            ) : null}
-            {rotIntro}
-            {hasRot ? (
-              <Figure
-                caption={`${rot?.source ?? "CoinMarketCap"} 近 ${rotDays} 日山寨季指数（0–100，≥75 为山寨季）与 BTC 市占率走势`}
-              >
-                <div className="rev-dual">
+              ) : null}
+              {fng && hasRot ? <hr className="fig-rule" /> : null}
+              {hasRot ? (
+                <div className="rot-strip">
                   {alt ? (
-                    <LinePlot
-                      title="Altcoin Season"
-                      url="https://coinmarketcap.com/charts/altcoin-season-index/"
-                      latestText={`${alt.value} / 100`}
-                      deltaText={altDelta !== null ? `${altDelta > 0 ? "↑" : altDelta < 0 ? "↓" : "→"}${Math.abs(altDelta)}` : undefined}
-                      deltaTone={altDelta !== null ? dirTone(altDelta) : undefined}
-                      points={alt.history.map((h) => ({ key: h.date, tick: mmdd(h.date), value: h.value }))}
-                      format={(v) => String(Math.round(v))}
-                      colorVar="var(--line-alt)"
-                      domain={[0, 100]}
-                      refLines={[
-                        { value: 75, label: "75 山寨季" },
-                        { value: 25, label: "25 BTC 季" },
-                      ]}
-                      tableLabel="指数"
-                    />
+                    <div className="rot-item">
+                      <Ext href="https://coinmarketcap.com/charts/altcoin-season-index/" className="rot-label">
+                        Altcoin Season
+                      </Ext>
+                      <div className="rot-readout">
+                        <span className="rot-val">{alt.value}</span>
+                        <span className="rot-unit">/ 100</span>
+                        <span
+                          className={`rot-tag${
+                            alt.value >= 75 ? ` ${toneClass("up")}` : alt.value <= 25 ? ` ${toneClass("cold")}` : ""
+                          }`}
+                        >
+                          {altSeasonZh(alt.value)}
+                        </span>
+                        {altDelta !== null && altDelta !== 0 ? (
+                          <span className={`rot-delta ${toneClass(dirTone(altDelta))}`}>
+                            {altDelta > 0 ? "↑" : "↓"}
+                            {Math.abs(altDelta)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   ) : null}
                   {dom ? (
-                    <LinePlot
-                      title="BTC Dominance"
-                      url="https://coinmarketcap.com/charts/bitcoin-dominance/"
-                      latestText={`${dom.value.toFixed(2)}%`}
-                      deltaText={
-                        dom.change_30d !== undefined
-                          ? `30d ${dom.change_30d > 0 ? "↑" : dom.change_30d < 0 ? "↓" : "→"}${Math.abs(dom.change_30d).toFixed(2)}%`
-                          : undefined
-                      }
-                      deltaTone={dom.change_30d !== undefined ? dirTone(dom.change_30d) : undefined}
-                      points={dom.history.map((h) => ({ key: h.date, tick: mmdd(h.date), value: h.value }))}
-                      format={(v) => `${v.toFixed(2)}%`}
-                      yTickFormat={(v) => `${v.toFixed(1)}%`}
-                      colorVar="var(--line-btc)"
-                      refLines={domAvg !== null ? [{ value: domAvg, label: `均值 ${domAvg.toFixed(1)}%` }] : []}
-                      tableLabel="市占率"
-                    />
+                    <div className="rot-item">
+                      <Ext href="https://coinmarketcap.com/charts/bitcoin-dominance/" className="rot-label">
+                        BTC Dominance
+                      </Ext>
+                      <div className="rot-readout">
+                        <span className="rot-val">{dom.value.toFixed(2)}%</span>
+                        {dom.change_30d !== undefined && dom.change_30d !== 0 ? (
+                          <span className={`rot-delta ${toneClass(dirTone(dom.change_30d))}`}>
+                            30d {dom.change_30d > 0 ? "↑" : "↓"}
+                            {Math.abs(dom.change_30d).toFixed(2)}%
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   ) : null}
                 </div>
-              </Figure>
-            ) : null}
+              ) : null}
+            </Figure>
           </>
         ),
       },
