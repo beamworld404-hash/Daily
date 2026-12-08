@@ -417,6 +417,169 @@ export function HorizontalBarChart({
   );
 }
 
+/**
+ * 极简纯 SVG 折线图（用于近 90 日山寨季指数与 BTC 市占率双图并排展示，零外部图表依赖）。
+ */
+export function LinePlot({
+  title,
+  url,
+  latestText,
+  deltaText,
+  deltaTone,
+  points,
+  format,
+  yTickFormat,
+  colorVar,
+  domain,
+  refLines = [],
+  tableLabel = "数值",
+}: {
+  title: string;
+  url?: string;
+  latestText: string;
+  deltaText?: string;
+  deltaTone?: Tone;
+  points: { key: string; tick: string; value: number }[];
+  format: (v: number) => string;
+  yTickFormat?: (v: number) => string;
+  colorVar: string;
+  domain?: [number, number];
+  refLines?: { value: number; label: string }[];
+  tableLabel?: string;
+}) {
+  if (!points.length) return null;
+  const W = 260;
+  const H = 112;
+  const padTop = 12;
+  const padBottom = 10;
+  const padLeft = 2;
+  const padRight = 6;
+  const plotW = W - padLeft - padRight;
+  const plotH = H - padTop - padBottom;
+
+  const allVals = [...points.map((p) => p.value), ...refLines.map((r) => r.value)];
+  let yMin: number;
+  let yMax: number;
+  if (domain) {
+    [yMin, yMax] = domain;
+  } else {
+    const rawMin = Math.min(...allVals);
+    const rawMax = Math.max(...allVals);
+    const pad = Math.max((rawMax - rawMin) * 0.16, 0.6);
+    yMin = Math.max(0, rawMin - pad);
+    yMax = rawMax + pad;
+  }
+  const span = Math.max(yMax - yMin, 1e-6);
+  const n = points.length;
+  const xAt = (i: number) => (n === 1 ? padLeft + plotW / 2 : padLeft + (i / (n - 1)) * plotW);
+  const yAt = (v: number) => padTop + (1 - (v - yMin) / span) * plotH;
+
+  const lineD = points.map((p, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)} ${yAt(p.value).toFixed(1)}`).join(" ");
+  const baseY = (padTop + plotH).toFixed(1);
+  const areaD = `${lineD} L${xAt(n - 1).toFixed(1)} ${baseY} L${xAt(0).toFixed(1)} ${baseY} Z`;
+  const lastXPct = (xAt(n - 1) / W) * 100;
+  const lastYPct = (yAt(points[n - 1].value) / H) * 100;
+  const midIdx = Math.floor((n - 1) / 2);
+  const gradId = `lp-${title.replace(/[^a-z0-9]/gi, "").toLowerCase()}`;
+  const fmtY = yTickFormat ?? format;
+  const recent = points.slice(-14);
+
+  return (
+    <div className="line-plot">
+      <div className="rev-plot-head">
+        <span className="rev-plot-brand">
+          <span className="line-plot-swatch" style={{ background: colorVar }} aria-hidden="true" />
+          {url ? (
+            <Ext href={url} className="rev-plot-name">
+              {title}
+            </Ext>
+          ) : (
+            <span className="rev-plot-name">{title}</span>
+          )}
+        </span>
+        <span className="rev-plot-stat">
+          <span className="rev-plot-val">{latestText}</span>
+          {deltaText ? <span className={`rev-plot-delta${deltaTone ? ` ${toneClass(deltaTone)}` : ""}`}>{deltaText}</span> : null}
+        </span>
+      </div>
+
+      <div className="rev-grid">
+        <div className="rev-yaxis" aria-hidden="true">
+          <span>{fmtY(yMax)}</span>
+          <span>{fmtY((yMax + yMin) / 2)}</span>
+          <span>{fmtY(yMin)}</span>
+        </div>
+        <div className="rev-canvas">
+          <div className="line-plot-stage" role="img" aria-label={`${title} 近 ${n} 日走势，最新 ${latestText}`}>
+            <svg className="line-plot-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={colorVar} stopOpacity="0.16" />
+                  <stop offset="100%" stopColor={colorVar} stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {refLines.map((rf) => {
+                const ry = yAt(rf.value);
+                return (
+                  <line
+                    key={rf.label}
+                    x1={padLeft}
+                    x2={W - padRight}
+                    y1={ry}
+                    y2={ry}
+                    className="line-plot-ref"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+              <path d={areaD} fill={`url(#${gradId})`} />
+              <path
+                d={lineD}
+                fill="none"
+                stroke={colorVar}
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            {refLines.map((rf) => {
+              const ryPct = (yAt(rf.value) / H) * 100;
+              return (
+                <span key={rf.label} className="line-plot-ref-label" style={{ top: `${ryPct}%` }} aria-hidden="true">
+                  {rf.label}
+                </span>
+              );
+            })}
+            <span
+              className="line-plot-dot"
+              style={{ left: `${lastXPct}%`, top: `${lastYPct}%`, background: colorVar }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="rev-xaxis" aria-hidden="true">
+            <span>{points[0]?.tick ?? ""}</span>
+            <span>{points[midIdx]?.tick ?? ""}</span>
+            <span className="is-latest">{points[n - 1]?.tick ?? ""}</span>
+          </div>
+        </div>
+      </div>
+
+      <details className="chart-table">
+        <summary>{title} 近 {recent.length} 日数值</summary>
+        <Table
+          caption={`${title} 近期数值`}
+          rows={recent}
+          columns={[
+            { label: "日期", cell: (p) => p.key },
+            { label: tableLabel, cell: (p) => format(p.value), num: true },
+          ]}
+        />
+      </details>
+    </div>
+  );
+}
+
 /** 右上角极简半圆明暗切换按钮 */
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();

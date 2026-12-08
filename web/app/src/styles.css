@@ -53,6 +53,10 @@
   --gauge-dot-ring: #ffffff;
   --gauge-dot-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 
+  /* 资金轮动折线色 */
+  --line-alt: #2563eb;
+  --line-btc: #ea580c;
+
   color-scheme: light;
 }
 
@@ -100,6 +104,10 @@
   --gauge-prev-tick: #a3a3a3;
   --gauge-dot-ring: #141414;
   --gauge-dot-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+
+  /* 资金轮动折线色 */
+  --line-alt: #60a5fa;
+  --line-btc: #fb923c;
 
   color-scheme: dark;
 }
@@ -825,6 +833,65 @@ button {
 .rev-xaxis .is-latest {
   color: var(--strong);
   font-weight: 500;
+}
+
+/* ---------- 图表 1B：山寨季与 BTC 市占率双折线图 ---------- */
+
+.line-plot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.line-plot-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.line-plot-stage {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.line-plot-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line-plot-ref {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.line-plot-ref-label {
+  position: absolute;
+  right: 2px;
+  transform: translateY(-100%);
+  padding-bottom: 2px;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.line-plot-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 /* ---------- 图表 3：Trench 近 5 日柱图 ---------- */

@@ -6,6 +6,24 @@ export type CheckStatus = "ok" | "partial" | "skipped" | "failed";
 
 export type FngPoint = { date: string; value: number; class_en?: string; class_zh: string };
 
+export type RotationPoint = { date: string; value: number };
+
+export type RotationData = {
+  source: string;
+  altcoin_season?: {
+    date: string;
+    value: number;
+    previous?: RotationPoint;
+    history: RotationPoint[];
+  };
+  btc_dominance?: {
+    date: string;
+    value: number;
+    change_30d?: number;
+    history: RotationPoint[];
+  };
+};
+
 export type Protocol = {
   name: string;
   url?: string;
@@ -35,6 +53,7 @@ export type Report = {
   highlights: string[];
   notices?: { tone: NoticeTone; title: string; text: string }[];
   fng?: { source: string; latest: FngPoint; previous?: FngPoint };
+  rotation?: RotationData;
   revenue?: { source: string; caption?: string; dates: string[]; protocols: Protocol[]; notes?: string[] };
   tehc?: {
     source?: string;
