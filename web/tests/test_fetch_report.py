@@ -263,7 +263,8 @@ class FetchReportTests(unittest.TestCase):
                 pair("base", "0xB3", "0xPB3", "BASE2", 20000, 400_000),
             ],
             "bsc": [
-                pair("bsc", "0xC1", "0xPC1", "BSC1", 25000, 500_000),
+                {**pair("bsc", "0xC1", "0xPC1", "BSC1", 25000, 500_000),
+                 "info": {"imageUrl": "https://cdn.dexscreener.com/cms/images/bsc1-icon"}},
             ],
         }
         ds, stats = fr.build_dexscreener(profiles, pairs, datetime(2026, 12, 7, tzinfo=timezone.utc), None, [])
@@ -271,6 +272,8 @@ class FetchReportTests(unittest.TestCase):
         self.assertEqual([t["symbol"] for t in ds["tokens"]], ["SOLA", "SOLB", "BASE1", "BSC1", "BASE2"])
         sol_count = sum(1 for t in ds["tokens"] if t["chain"] == "solana")
         self.assertEqual(sol_count, 2)
+        bsc_tok = next(t for t in ds["tokens"] if t["symbol"] == "BSC1")
+        self.assertEqual(bsc_tok.get("icon"), "https://cdn.dexscreener.com/cms/images/bsc1-icon")
         self.assertIn("主流币 / 稳定币已过滤 3 个", ds["method"])
 
     def test_failed_source_is_marked_and_section_omitted(self):

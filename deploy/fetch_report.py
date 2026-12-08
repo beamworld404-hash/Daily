@@ -744,6 +744,10 @@ def build_dexscreener(profiles: list[dict], pairs_by_chain: dict[str, list[dict]
         }
         if (c, a.lower()) in icons:
             row["icon"] = icons[(c, a.lower())]
+        else:
+            img = (p.get("info") or {}).get("imageUrl")
+            if isinstance(img, str) and DS_ICON_RE.match(img):
+                row["icon"] = img
         if isinstance(p.get("pairCreatedAt"), (int, float)):
             row["pair_created_at"] = sh_str(datetime.fromtimestamp(p["pairCreatedAt"] / 1000, UTC), False)
         rows.append(row)
